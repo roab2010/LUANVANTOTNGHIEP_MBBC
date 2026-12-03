@@ -6,12 +6,22 @@ const {
   getMyReturnRequests,
   getReturnRequestById,
   cancelMyReturnRequest,
+  getAdminReturnRequests,
+  updateReturnRequestStatus,
 } = require('../controllers/returnRequestController');
 const { authenticateToken } = require('../middleware/authMiddleware');
+const { requireAdmin } = require('../middleware/roleMiddleware');
 const { upload } = require('../config/cloudinary');
 
 // ============================================
-// ROUTES ĐỔI TRẢ DÀNH CHO KHÁCH HÀNG (CUSTOMER)
+// 1. ROUTES ADMIN QUẢN LÝ & XÁC NHẬN ĐỔI TRẢ
+// (Đặt TRÊN /:id để không bị nhầm '/admin' là ':id')
+// ============================================
+router.get('/admin', authenticateToken, requireAdmin, getAdminReturnRequests);
+router.patch('/admin/:id/status', authenticateToken, requireAdmin, updateReturnRequestStatus);
+
+// ============================================
+// 2. ROUTES ĐỔI TRẢ DÀNH CHO KHÁCH HÀNG (CUSTOMER)
 // ============================================
 
 // 1. Kiểm tra đơn hàng có đủ điều kiện đổi trả hay không

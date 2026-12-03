@@ -2,6 +2,7 @@ const ReturnRequest = require('../models/ReturnRequest');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const { uploadToCloudinary } = require('../config/cloudinary');
+const { logActivity } = require('../services/activityLogService');
 
 // ============================================
 // HELPER SINH MÃ PHIẾU ĐỔI TRẢ
@@ -450,10 +451,193 @@ const cancelMyReturnRequest = async (req, res) => {
   }
 };
 
+// ============================================
+// 6. ADMIN: LẤY DANH SÁCH TOÀN BỘ YÊU CẦU ĐỔI TRẢ
+// GET /api/returns/admin
+// ============================================
+const getAdminReturnRequests = async (req, res) => {
+  try {
+    const { search, status, requestType, page = 1, limit = 10 } = req.query;
+
+    const filter = {};
+    if (status && ['PENDING', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(status)) {
+      filter.status = status;
+    }
+    if (requestType && ['EXCHANGE', 'RETURN'].includes(requestType)) {
+      filter.requestType = requestType;
+    }
+    if (search && search.trim()) {
+      const kw = search.trim();
+      filter.$or = [
+        { returnCode: { $regex: kw, $options: 'i' } },
+        { 'customerContact.fullName': { $regex: kw, $options: 'i' } },
+        { 'customerContact.phone': { $regex: kw, $options: 'i' } },
+      ];
+    }
+
+    const pageNum = parseInt(page, 10) || 1;
+    const limitNum = parseInt(limit, 10) || 10;
+    const skip = (pageNum - 1) * limitNum;
+
+    const [returns, total, statusCounts] = await Promise.all([
+      ReturnRequest.find(filter)
+        .populate('orderId', 'orderCode status createdAt totalAmount shippingFee')
+        .populate('userId', 'fullName email phone')
+        .populate('processedBy', 'fullName')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      ReturnRequest.countDocuments(filter),
+      ReturnRequest.aggregate([
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+    ]);
+
+    const counts = {
+      total: 0,
+      PENDING: 0,
+      APPROVED: 0,
+      PROCESSING: 0,
+      COMPLETED: 0,
+      REJECTED: 0,
+      CANCELLED: 0,
+    };
+    statusCounts.forEach((sc) => {
+      if (sc._id in counts) counts[sc._id] = sc.count;
+      counts.total += sc.count;
+    });
+
+    return res.json({
+      success: true,
+      data: {
+        returns,
+        counts,
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total,
+          totalPages: Math.ceil(total / limitNum) || 1,
+        },
+      },
+    });
+  } catch (error) {
+    console.error('Lỗi Admin lấy danh sách đổi trả:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi server khi tải danh sách yêu cầu đổi trả',
+    });
+  }
+};
+
+// ============================================
+// 7. ADMIN: XÁC NHẬN / CẬP NHẬT TRẠNG THÁI ĐỔI TRẢ
+// PATCH /api/returns/admin/:id/status
+// ============================================
+const STATUS_LABELS_VI = {
+  PENDING: 'Chờ tiếp nhận',
+  APPROVED: 'Đã duyệt (Đồng ý đổi/trả)',
+  PROCESSING: 'Đang kiểm tra tại kho',
+  COMPLETED: 'Đã hoàn tất',
+  REJECTED: 'Từ chối',
+  CANCELLED: 'Khách đã hủy',
+};
+
+const updateReturnRequestStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status, adminNote, rejectReason } = req.body;
+
+    const validStatuses = ['PENDING', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED'];
+    if (!status || !validStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Trạng thái cập nhật không hợp lệ',
+      });
+    }
+
+    const returnRequest = await ReturnRequest.findById(id);
+    if (!returnRequest) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy yêu cầu đổi trả',
+      });
+    }
+
+    if (returnRequest.status === 'CANCELLED') {
+      return res.status(400).json({
+        success: false,
+        message: 'Yêu cầu này đã được khách hàng hủy trước đó, không thể cập nhật',
+      });
+    }
+
+    if (status === 'REJECTED' && (!rejectReason || rejectReason.trim().length < 3)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do từ chối (tối thiểu 3 ký tự) để thông báo cho khách hàng',
+      });
+    }
+
+    const oldStatus = returnRequest.status;
+
+    returnRequest.status = status;
+    if (adminNote !== undefined) {
+      returnRequest.adminNote = adminNote.trim();
+    }
+    if (status === 'REJECTED') {
+      returnRequest.rejectReason = rejectReason.trim();
+    } else if (rejectReason !== undefined) {
+      returnRequest.rejectReason = rejectReason.trim();
+    }
+    returnRequest.processedBy = req.user.userId;
+    returnRequest.processedAt = new Date();
+
+    await returnRequest.save();
+
+    // Ghi nhật ký hoạt động Admin
+    logActivity({
+      req,
+      action: 'STATUS_CHANGE',
+      module: 'ORDER',
+      targetType: 'ReturnRequest',
+      targetId: returnRequest._id,
+      targetName: returnRequest.returnCode,
+      description: `Cập nhật phiếu đổi/trả ${returnRequest.returnCode}: ${STATUS_LABELS_VI[oldStatus] || oldStatus} → ${STATUS_LABELS_VI[status] || status}`,
+      changes: [
+        {
+          field: 'status',
+          fieldNameVi: 'Trạng thái đổi/trả',
+          oldValue: oldStatus,
+          newValue: status,
+        },
+      ],
+    });
+
+    const populated = await ReturnRequest.findById(returnRequest._id)
+      .populate('orderId', 'orderCode status createdAt totalAmount shippingFee')
+      .populate('userId', 'fullName email phone')
+      .populate('processedBy', 'fullName');
+
+    return res.json({
+      success: true,
+      message: `Đã cập nhật trạng thái phiếu ${returnRequest.returnCode} thành "${STATUS_LABELS_VI[status]}"`,
+      data: populated,
+    });
+  } catch (error) {
+    console.error('Lỗi Admin cập nhật trạng thái đổi trả:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Lỗi server khi cập nhật yêu cầu đổi trả',
+    });
+  }
+};
+
 module.exports = {
   checkOrderReturnEligibility,
   createReturnRequest,
   getMyReturnRequests,
   getReturnRequestById,
   cancelMyReturnRequest,
+  getAdminReturnRequests,
+  updateReturnRequestStatus,
 };

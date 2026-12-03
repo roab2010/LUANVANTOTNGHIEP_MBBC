@@ -15,6 +15,7 @@ import CategoriesPage from './pages/admin/categories/CategoriesPage';
 import SuppliersPage from './pages/admin/suppliers/SuppliersPage';
 import CustomersPage from './pages/admin/customers/CustomersPage';
 import OrdersPage from './pages/admin/orders/OrdersPage';
+import ReturnsPage from './pages/admin/returns/ReturnsPage';
 import StatisticsPage from './pages/admin/statistics/StatisticsPage';
 import ActivityLogsPage from './pages/admin/activityLogs/ActivityLogsPage';
 import ReviewsPage from './pages/admin/reviews/ReviewsPage';
@@ -71,6 +72,7 @@ function App() {
               <Route path="import" element={<Navigate to="/admin/products" replace />} />
               <Route path="warehouse" element={<Navigate to="/admin/products" replace />} />
               <Route path="orders" element={<OrdersPage />} />
+              <Route path="returns" element={<ReturnsPage />} />
               <Route path="promotions" element={<PromotionsPage />} />
               <Route path="customers" element={<CustomersPage />} />
               <Route path="reviews" element={<ReviewsPage />} />

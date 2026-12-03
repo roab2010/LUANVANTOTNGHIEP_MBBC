@@ -31,3 +31,17 @@ export const getReturnById = (id) => {
 export const cancelReturnRequest = (id) => {
   return api.patch(`/returns/${id}/cancel`);
 };
+
+// ============================================
+// ADMIN: QUẢN LÝ & XÁC NHẬN ĐỔI TRẢ
+// ============================================
+
+// 6. Admin: Lấy danh sách toàn bộ yêu cầu đổi trả (lọc, phân trang, KPI)
+export const getAdminReturns = (params = {}) => {
+  return api.get('/returns/admin', { params });
+};
+
+// 7. Admin: Xác nhận / Cập nhật trạng thái đổi trả
+export const updateAdminReturnStatus = (id, data) => {
+  return api.patch(`/returns/admin/${id}/status`, data);
+};
