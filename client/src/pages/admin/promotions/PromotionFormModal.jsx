@@ -300,6 +300,11 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
       return;
     }
 
+    if (isEdit && formData.usageLimit !== '' && Number(formData.usageLimit) < (promotion?.usedCount || 0)) {
+      setError(`Tổng lượt sử dụng tối đa không thể nhỏ hơn số lượt đã dùng (${promotion.usedCount})`);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -372,7 +377,7 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
             </h2>
             <p className="text-xs text-gray-500 mt-0.5">
               {isRestricted
-                ? 'Chương trình đã kích hoạt hoặc có lượt dùng thực tế: Các thông tin thương mại được khóa để bảo vệ quyền lợi khách hàng.'
+                ? 'Chương trình đã kích hoạt hoặc có lượt dùng: Mức giảm và điều kiện được khóa, bạn vẫn có thể đổi tên, mô tả, gia hạn ngày kết thúc hoặc tăng lượt dùng.'
                 : 'Thiết lập đầy đủ các thông tin, điều kiện và phạm vi áp dụng cho chương trình.'}
             </p>
           </div>
@@ -681,10 +686,9 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
               <input
                 type="datetime-local"
                 required
-                disabled={isRestricted}
                 value={formData.endAt}
                 onChange={(e) => setFormData({ ...formData, endAt: e.target.value })}
-                className={`w-full h-10 px-3.5 bg-white border rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-[3px] transition-all disabled:bg-gray-100 disabled:text-gray-500 ${
+                className={`w-full h-10 px-3.5 bg-white border rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-[3px] transition-all ${
                   isDateInvalid
                     ? 'border-red-500 focus:border-red-500 focus:ring-red-500/15 text-red-600'
                     : 'border-gray-300 focus:border-primary-500 focus:ring-primary-500/15'
@@ -708,11 +712,10 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
                 <input
                   type="text"
                   inputMode="numeric"
-                  disabled={isRestricted}
                   value={formatNumberWithCommas(formData.usageLimit)}
                   onChange={handleUsageLimitChange}
                   placeholder="Không giới hạn"
-                  className="w-full h-10 pl-3.5 pr-12 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all disabled:bg-gray-100 disabled:text-gray-500 tabular-nums"
+                  className="w-full h-10 pl-3.5 pr-12 bg-white border border-gray-300 rounded-lg text-sm font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all tabular-nums"
                 />
                 <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-gray-400 pointer-events-none">
                   lượt

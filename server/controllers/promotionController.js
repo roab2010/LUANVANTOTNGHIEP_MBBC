@@ -779,7 +779,37 @@ const updatePromotion = async (req, res) => {
         promo.status = status;
       }
     } else {
-      // Khi đã active hoặc đã có lượt dùng: chỉ cho phép chuyển đổi status giữa active và paused
+      // Khi đã active hoặc đã có lượt dùng:
+      // Vẫn cho phép đổi status (active/paused), gia hạn thời gian kết thúc (endAt) và điều chỉnh tổng lượt dùng (>= usedCount)
+      if (endAt) {
+        const newEnd = new Date(endAt);
+        if (isNaN(newEnd.getTime())) {
+          return res.status(400).json({ success: false, message: 'Thời gian kết thúc không hợp lệ' });
+        }
+        if (newEnd <= promo.startAt) {
+          return res.status(400).json({ success: false, message: 'Thời gian kết thúc phải diễn ra sau thời gian bắt đầu' });
+        }
+        promo.endAt = newEnd;
+      }
+
+      if (usageLimit !== undefined) {
+        if (usageLimit === null || usageLimit === '') {
+          promo.usageLimit = null;
+        } else {
+          const parsedLimit = Number(usageLimit);
+          if (isNaN(parsedLimit) || parsedLimit < 1) {
+            return res.status(400).json({ success: false, message: 'Tổng lượt sử dụng tối đa phải lớn hơn 0' });
+          }
+          if (parsedLimit < (promo.usedCount || 0)) {
+            return res.status(400).json({
+              success: false,
+              message: `Tổng lượt sử dụng tối đa không thể nhỏ hơn số lượt đã dùng (${promo.usedCount})`,
+            });
+          }
+          promo.usageLimit = parsedLimit;
+        }
+      }
+
       if (status && ['active', 'paused'].includes(status)) {
         promo.status = status;
       }
@@ -800,7 +830,7 @@ const updatePromotion = async (req, res) => {
     res.json({
       success: true,
       message: isRestricted
-        ? 'Đã cập nhật thông tin mô tả. Các thông tin thương mại được bảo vệ để đảm bảo quyền lợi khách hàng.'
+        ? 'Đã cập nhật thông tin hiển thị & gia hạn thời gian. Các thông số mức giảm được bảo vệ để đảm bảo quyền lợi khách hàng.'
         : 'Cập nhật chương trình khuyến mãi thành công',
       data: { promotion: promo },
     });
