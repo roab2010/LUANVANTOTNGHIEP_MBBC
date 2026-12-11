@@ -209,7 +209,7 @@ const getProducts = async (req, res) => {
       });
 
       const allMatching = await Product.find(filter)
-        .populate('supplier', 'name phone')
+        .populate('supplier', 'name phone status')
         .lean();
 
       allMatching.sort((a, b) => {
@@ -246,7 +246,7 @@ const getProducts = async (req, res) => {
     // Query tiêu chuẩn
     const [products, total] = await Promise.all([
       Product.find(filter)
-        .populate('supplier', 'name phone')
+        .populate('supplier', 'name phone status')
         .sort(sortOption)
         .skip(skip)
         .limit(limitNum),
@@ -348,7 +348,7 @@ const getFilterOptions = async (req, res) => {
 // ============================================
 const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id).populate('supplier', 'name phone address');
+    const product = await Product.findById(req.params.id).populate('supplier', 'name phone address status');
     if (!product) {
       return res.status(404).json({
         success: false,
@@ -1020,7 +1020,7 @@ const updateProduct = async (req, res) => {
     }
 
     await existingProduct.save();
-    await existingProduct.populate('supplier', 'name phone address');
+    await existingProduct.populate('supplier', 'name phone address status');
 
     // Lưu vết thay đổi tồn kho (StockHistory) khi sửa sản phẩm
     try {

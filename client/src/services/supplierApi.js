@@ -24,7 +24,12 @@ export const updateSupplier = (id, data) => {
   return api.put(`/suppliers/${id}`, data);
 };
 
-// Xóa nhà cung cấp
+// Khóa / Mở khóa nhà cung cấp
+export const toggleSupplierStatus = (id) => {
+  return api.patch(`/suppliers/${id}/toggle-status`);
+};
+
+// Xóa nhà cung cấp (khóa mềm)
 export const deleteSupplier = (id) => {
   return api.delete(`/suppliers/${id}`);
 };

@@ -367,7 +367,7 @@ const ProductsPage = () => {
                               {product.variants.length} biến thể (Size/Màu)
                             </span>
                           )}
-                          {product.supplier?.name && (
+                          {product.supplier?.name && product.supplier?.status !== 'inactive' && (
                             <span className="text-[11px] font-medium text-primary-700 bg-primary-50 border border-primary-100 px-1.5 py-0.5 rounded">
                               NCC: {product.supplier.name}
                             </span>

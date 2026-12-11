@@ -313,11 +313,74 @@ const updateSupplier = async (req, res) => {
 };
 
 // ============================================
-// XÓA NHÀ CUNG CẤP - DELETE /api/suppliers/:id
+// KHÓA / MỞ KHÓA NHÀ CUNG CẤP - PATCH /api/suppliers/:id/toggle-status
+// ============================================
+const toggleSupplierStatus = async (req, res) => {
+  try {
+    const supplier = await Supplier.findById(req.params.id);
+
+    if (!supplier) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy nhà cung cấp',
+      });
+    }
+
+    const oldStatus = supplier.status;
+    const nextStatus = oldStatus === 'active' ? 'inactive' : 'active';
+    supplier.status = nextStatus;
+    await supplier.save();
+
+    const actionText = nextStatus === 'active' ? 'Mở khóa' : 'Khóa';
+
+    logActivity({
+      req,
+      action: 'STATUS_CHANGE',
+      module: 'SUPPLIER',
+      targetType: 'Supplier',
+      targetId: supplier._id,
+      targetName: supplier.name,
+      description: `${actionText} nhà cung cấp: "${supplier.name}"`,
+      changes: [
+        {
+          field: 'status',
+          fieldNameVi: 'Trạng thái hợp tác',
+          oldValue: oldStatus,
+          newValue: nextStatus,
+        },
+      ],
+    });
+
+    res.json({
+      success: true,
+      message: `${actionText} nhà cung cấp thành công`,
+      data: { supplier },
+    });
+  } catch (error) {
+    console.error('Lỗi thay đổi trạng thái nhà cung cấp:', error);
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'ID nhà cung cấp không hợp lệ',
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi server, vui lòng thử lại sau',
+    });
+  }
+};
+
+// ============================================
+// KHÓA MỀM NHÀ CUNG CẤP (BẢO TOÀN LƯU VẾT) - DELETE /api/suppliers/:id
 // ============================================
 const deleteSupplier = async (req, res) => {
   try {
-    const supplier = await Supplier.findByIdAndDelete(req.params.id);
+    const supplier = await Supplier.findByIdAndUpdate(
+      req.params.id,
+      { status: 'inactive' },
+      { new: true }
+    );
 
     if (!supplier) {
       return res.status(404).json({
@@ -328,24 +391,29 @@ const deleteSupplier = async (req, res) => {
 
     logActivity({
       req,
-      action: 'DELETE',
+      action: 'STATUS_CHANGE',
       module: 'SUPPLIER',
       targetType: 'Supplier',
       targetId: supplier._id,
       targetName: supplier.name,
-      description: `Xóa nhà cung cấp: "${supplier.name}" khỏi hệ thống`,
-      metadata: {
-        phone: supplier.phone,
-        address: supplier.address,
-      },
+      description: `Khóa nhà cung cấp: "${supplier.name}" (Bảo toàn dữ liệu lịch sử)`,
+      changes: [
+        {
+          field: 'status',
+          fieldNameVi: 'Trạng thái hợp tác',
+          oldValue: 'active',
+          newValue: 'inactive',
+        },
+      ],
     });
 
     res.json({
       success: true,
-      message: 'Xóa nhà cung cấp thành công',
+      message: 'Khóa nhà cung cấp thành công, dữ liệu lịch sử đã được bảo toàn',
+      data: { supplier },
     });
   } catch (error) {
-    console.error('Lỗi xóa nhà cung cấp:', error);
+    console.error('Lỗi khóa nhà cung cấp:', error);
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
@@ -364,5 +432,6 @@ module.exports = {
   getSupplierById,
   createSupplier,
   updateSupplier,
+  toggleSupplierStatus,
   deleteSupplier,
 };

@@ -296,7 +296,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                   <div>
                     <span className="text-[11px] font-medium text-gray-500 block">Nhà cung cấp đối tác</span>
                     <span className="text-sm font-semibold text-gray-800">
-                      {product.supplier?.name || (
+                      {(product.supplier?.name && product.supplier?.status !== 'inactive') ? product.supplier.name : (
                         <span className="text-gray-400 font-normal italic">Chưa liên kết</span>
                       )}
                     </span>
@@ -545,7 +545,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                             {/* Nhà cung cấp / Lý do */}
                             <td className="px-4 py-3 text-gray-700 whitespace-nowrap">
                               {isImport ? (
-                                item.supplier?.name ? (
+                                (item.supplier?.name && item.supplier?.status !== 'inactive') ? (
                                   <span className="font-medium text-gray-900 whitespace-nowrap">{item.supplier.name}</span>
                                 ) : (
                                   <span className="text-gray-400 italic whitespace-nowrap">—</span>

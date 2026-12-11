@@ -241,6 +241,12 @@ const importStock = async (req, res) => {
           message: 'Không tìm thấy thông tin nhà cung cấp đã chọn',
         });
       }
+      if (supplierExists.status !== 'active') {
+        return res.status(400).json({
+          success: false,
+          message: `Nhà cung cấp "${supplierExists.name}" đang bị khóa, vui lòng chọn nhà cung cấp khác`,
+        });
+      }
       validSupplierId = supplierExists._id;
     }
 
@@ -552,7 +558,7 @@ const getStockHistoryByProduct = async (req, res) => {
 
     // Truy vấn lịch sử sắp xếp mới nhất lên đầu
     const history = await StockHistory.find({ product: productId })
-      .populate('supplier', 'name phone')
+      .populate('supplier', 'name phone status')
       .populate('performer', 'fullName email')
       .sort({ createdAt: -1 });
 
