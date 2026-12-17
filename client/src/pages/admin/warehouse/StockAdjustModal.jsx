@@ -227,7 +227,7 @@ const StockAdjustModal = ({ item, onClose, onSuccess }) => {
                   />
                 )}
                 <span>
-                  {hasVariants ? `Tồn biến thể (${selectedVariant?.size} / ${selectedVariant?.color}):` : 'Tồn kho hiện tại:'}
+                  {hasVariants ? `Tồn mẫu (${selectedVariant?.size} / ${selectedVariant?.color}):` : 'Tồn kho hiện tại:'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -249,7 +249,7 @@ const StockAdjustModal = ({ item, onClose, onSuccess }) => {
             </div>
             {hasVariants ? (
               <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
-                <span>Tổng tồn toàn bộ biến thể:</span>
+                <span>Tổng tồn toàn bộ các mẫu:</span>
                 <span className="font-semibold text-gray-700">{item?.stock || 0} {item?.unit || 'cái'}</span>
               </div>
             ) : (
@@ -263,8 +263,8 @@ const StockAdjustModal = ({ item, onClose, onSuccess }) => {
           {hasVariants && (
             <div>
               <div className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center justify-between">
-                <span>Chọn biến thể nhập <span className="text-red-500">*</span></span>
-                <span className="text-[10px] text-teal-600 font-semibold">{item.variants.length} biến thể</span>
+                <span>Chọn mẫu nhập <span className="text-red-500">*</span></span>
+                <span className="text-[10px] text-teal-600 font-semibold">{item.variants.length} mẫu</span>
               </div>
               <VariantSelect
                 variants={item.variants}

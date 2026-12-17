@@ -97,7 +97,7 @@ export const STORE_ZALO_LINK = 'https://zalo.me/0397789902';
 const ProductDetailPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { cart, addToCart, buyNow, showToast } = useCart();
+  const { cart, addToCart, buyNow, showToast, setActiveFooterModal } = useCart();
 
   // Dữ liệu sản phẩm & trạng thái tải
   const [product, setProduct] = useState(null);
@@ -112,9 +112,8 @@ const ProductDetailPage = () => {
   const [copiedCode, setCopiedCode] = useState(false);
   const [applicablePromos, setApplicablePromos] = useState([]);
 
-  // Ảnh hiển thị chính & Size guide modal
+  // Ảnh hiển thị chính
   const [activeImage, setActiveImage] = useState('');
-  const [showSizeGuide, setShowSizeGuide] = useState(false);
 
   // Modal liên hệ mua số lượng lớn (B2B / Sỉ)
   const [showBulkModal, setShowBulkModal] = useState(false);
@@ -573,7 +572,7 @@ const ProductDetailPage = () => {
         return;
       }
       if (!currentVariant || currentVariant.stock <= 0) {
-        setValidationError('Biến thể đã chọn hiện đang tạm hết hàng');
+        setValidationError('Mẫu đã chọn hiện đang tạm hết hàng');
         return;
       }
     } else if ((product?.stock || 0) <= 0) {
@@ -609,7 +608,7 @@ const ProductDetailPage = () => {
         return;
       }
       if (!currentVariant || currentVariant.stock <= 0) {
-        setValidationError('Biến thể đã chọn hiện đang tạm hết hàng');
+        setValidationError('Mẫu đã chọn hiện đang tạm hết hàng');
         return;
       }
     } else if ((product?.stock || 0) <= 0) {
@@ -863,7 +862,7 @@ const ProductDetailPage = () => {
                 ) : isCurrentSelectionOutOfStock ? (
                   <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-red-600">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                    Biến thể hết hàng
+                    Mẫu này hết hàng
                   </span>
                 ) : (
                   <div className="flex flex-col items-end">
@@ -1010,7 +1009,7 @@ const ProductDetailPage = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setShowSizeGuide(true)}
+                    onClick={() => setActiveFooterModal('size')}
                     className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-neutral-500 hover:text-black transition-colors underline underline-offset-4 decoration-neutral-300"
                   >
                     <RulerIcon className="w-3.5 h-3.5" />
@@ -1171,7 +1170,6 @@ const ProductDetailPage = () => {
                 </button>
                 {openAccordion === 'details' && (
                   <div className="pt-2 pb-3 text-xs text-neutral-600 leading-relaxed space-y-2">
-                    <p>{product.description || 'Sản phẩm nằm trong bộ sưu tập đương đại mới nhất từ M.B.B.C.'}</p>
                     <ul className="space-y-1.5 text-neutral-500 pt-1">
                       <li>• Form dáng: Boxy Oversize chuẩn tỉ lệ đường phố đương đại.</li>
                       <li>• Chất liệu: 100% Heavyweight Cotton 320GSM, bề mặt đanh mịn.</li>
@@ -1364,93 +1362,6 @@ const ProductDetailPage = () => {
       </main>
 
       {/* ========================================================= */}
-      {/* MODAL HƯỚNG DẪN CHỌN SIZE (CLEAN ARCHITECTURAL MODAL) */}
-      {/* ========================================================= */}
-      {showSizeGuide && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-xs" onClick={() => setShowSizeGuide(false)} />
-          <div className="relative bg-white text-black max-w-xl w-full p-6 sm:p-7 z-10 shadow-2xl border border-neutral-300 space-y-5 animate-scale-in">
-            <div className="flex items-center justify-between pb-3 border-b border-neutral-200">
-              <div className="flex items-center gap-2">
-                <RulerIcon className="w-4 h-4 text-black" />
-                <h4 className="text-xs font-black uppercase tracking-[0.2em]">BẢNG QUY CHUẨN SIZE M.B.B.C</h4>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSizeGuide(false)}
-                className="p-1 text-neutral-400 hover:text-black transition-colors"
-              >
-                <CloseIcon />
-              </button>
-            </div>
-
-            <p className="text-xs text-neutral-500 leading-relaxed">
-              Thông số tham khảo chuẩn form <strong>Boxy Oversize</strong> đặc trưng của thương hiệu M.B.B.C. Nếu quý khách muốn mặc vừa vặn (Regular Fit), có thể chọn lùi 1 size.
-            </p>
-
-            <div className="overflow-x-auto border border-neutral-200">
-              <table className="w-full text-xs text-center border-collapse whitespace-nowrap">
-                <thead>
-                  <tr className="bg-neutral-100 text-neutral-800 font-bold border-b border-neutral-200">
-                    <th className="py-2.5 px-4 whitespace-nowrap">Size</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">Chiều cao</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">Cân nặng</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">Dài áo (cm)</th>
-                    <th className="py-2.5 px-4 whitespace-nowrap">Rộng ngực (cm)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-200 text-neutral-700 font-mono">
-                  <tr>
-                    <td className="py-2.5 px-4 font-bold text-black bg-neutral-50 font-sans whitespace-nowrap">S</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">1m55 - 1m65</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">45 - 55 kg</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">68</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">54</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-bold text-black bg-neutral-50 font-sans whitespace-nowrap">M</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">1m65 - 1m72</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">55 - 65 kg</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">71</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">57</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-bold text-black bg-neutral-50 font-sans whitespace-nowrap">L</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">1m70 - 1m78</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">65 - 75 kg</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">74</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">60</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-bold text-black bg-neutral-50 font-sans whitespace-nowrap">XL</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">1m75 - 1m85</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">75 - 85 kg</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">77</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">63</td>
-                  </tr>
-                  <tr>
-                    <td className="py-2.5 px-4 font-bold text-black bg-neutral-50 font-sans whitespace-nowrap">2XL</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">&gt; 1m80</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">&gt; 85 kg</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">80</td>
-                    <td className="py-2.5 px-4 whitespace-nowrap">66</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowSizeGuide(false)}
-              className="w-full py-3 bg-black text-white text-[11px] font-bold uppercase tracking-[0.2em] hover:bg-neutral-800 transition-colors"
-            >
-              ĐÃ HIỂU
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
       {/* MODAL LIÊN HỆ MUA SỈ / SỐ LƯỢNG LỚN (GỌI ĐIỆN & ZALO TRỰC TIẾP) */}
       {/* ========================================================= */}
       {showBulkModal && (
@@ -1560,13 +1471,13 @@ const ProductDetailPage = () => {
               <span className="uppercase text-neutral-400">All rights reserved.</span>
             </div>
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
-              <button onClick={() => showToast('Chính sách đổi trả')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
                 Chính sách đổi trả
               </button>
-              <button onClick={() => setShowSizeGuide(true)} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size
               </button>
-              <button onClick={() => showToast('Liên hệ hỗ trợ')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('contact')} className="hover:text-white transition-colors cursor-pointer">
                 Liên hệ
               </button>
             </div>

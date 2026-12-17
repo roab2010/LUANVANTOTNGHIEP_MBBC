@@ -75,7 +75,7 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
     setError('');
 
     if (currentStock <= 0) {
-      setError(hasVariants ? `Biến thể "${selectedVariant?.size} / ${selectedVariant?.color}" đã hết hàng trong kho` : 'Sản phẩm đã hết hàng trong kho, không thể thực hiện xuất kho');
+      setError(hasVariants ? `Mẫu "${selectedVariant?.size} / ${selectedVariant?.color}" đã hết hàng trong kho` : 'Sản phẩm đã hết hàng trong kho, không thể thực hiện xuất kho');
       return;
     }
 
@@ -178,7 +178,7 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
                   />
                 )}
                 <span>
-                  {hasVariants ? `Tồn biến thể (${selectedVariant?.size} / ${selectedVariant?.color}):` : 'Tồn kho khả dụng hiện tại:'}
+                  {hasVariants ? `Tồn mẫu (${selectedVariant?.size} / ${selectedVariant?.color}):` : 'Tồn kho khả dụng hiện tại:'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -200,7 +200,7 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
             </div>
             {hasVariants ? (
               <div className="flex items-center justify-between pt-1 text-[11px] text-gray-500">
-                <span>Tổng tồn toàn bộ biến thể:</span>
+                <span>Tổng tồn toàn bộ các mẫu:</span>
                 <span className="font-semibold text-gray-700">{item?.stock || 0} {item?.unit || 'cái'}</span>
               </div>
             ) : (
@@ -214,8 +214,8 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
           {hasVariants && (
             <div>
               <div className="text-xs font-semibold text-gray-700 mb-1.5 flex items-center justify-between">
-                <span>Chọn biến thể xuất <span className="text-red-500">*</span></span>
-                <span className="text-[10px] text-amber-600 font-semibold">{item.variants.length} biến thể</span>
+                <span>Chọn mẫu xuất <span className="text-red-500">*</span></span>
+                <span className="text-[10px] text-amber-600 font-semibold">{item.variants.length} mẫu</span>
               </div>
               <VariantSelect
                 variants={item.variants}
@@ -236,7 +236,7 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
           {currentStock <= 0 && (
             <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-medium">
               {hasVariants
-                ? `Biến thể "${selectedVariant?.size} / ${selectedVariant?.color}" hiện đang có tồn kho bằng 0. Không thể xuất biến thể này.`
+                ? `Mẫu "${selectedVariant?.size} / ${selectedVariant?.color}" hiện đang có tồn kho bằng 0. Không thể xuất mẫu này.`
                 : 'Sản phẩm hiện đang có tồn kho bằng 0. Không thể xuất thêm sản phẩm từ kho.'}
             </div>
           )}

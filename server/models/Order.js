@@ -169,13 +169,23 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['cod', 'banking'],
+      enum: ['cod', 'banking', 'vnpay'],
       default: 'cod',
     },
     paymentStatus: {
       type: String,
       enum: ['unpaid', 'paid'],
       default: 'unpaid',
+    },
+    paymentDetails: {
+      provider: { type: String, default: '', trim: true },
+      txnRef: { type: String, default: '', trim: true },
+      transactionNo: { type: String, default: '', trim: true },
+      bankCode: { type: String, default: '', trim: true },
+      cardType: { type: String, default: '', trim: true },
+      payDate: { type: String, default: '', trim: true },
+      responseCode: { type: String, default: '', trim: true },
+      paidAt: { type: Date, default: null },
     },
     status: {
       type: String,

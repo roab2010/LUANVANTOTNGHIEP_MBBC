@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart, getItemStock } from '../../context/CartContext';
-import { createOrder } from '../../services/orderApi';
+import { createOrder, createVnpayPaymentUrl } from '../../services/orderApi';
 import {
   getProvinces,
   getDistricts,
@@ -12,6 +12,7 @@ import MyOrdersModal from '../../pages/customer/MyOrdersModal';
 import MyReviewsModal from '../customer/MyReviewsModal';
 import ReturnRequestModal from '../customer/ReturnRequestModal';
 import MyReturnsModal from '../customer/MyReturnsModal';
+import StoreInfoModals from '../customer/StoreInfoModals';
 import CheckoutPromoCode from '../customer/CheckoutPromoCode';
 import { getVariantColorHex } from '../VariantSelect';
 
@@ -616,11 +617,36 @@ const StoreModals = ({ onOrderCompleted }) => {
           console.warn('Không thể lưu địa chỉ vào localStorage:', storageErr);
         }
 
-        setOrderSuccess(res.data.data.order);
+        const createdOrder = res.data.data.order;
         clearCart();
         setIsCheckoutOpen(false);
+        if (onOrderCompleted) onOrderCompleted(createdOrder);
+
+        // Nếu thanh toán trực tuyến qua VNPay -> tạo link và chuyển hướng sang cổng VNPay Sandbox
+        if (customerInfo.paymentMethod === 'vnpay') {
+          try {
+            const payRes = await createVnpayPaymentUrl({
+              orderId: createdOrder._id,
+              orderCode: createdOrder.orderCode,
+              returnUrl: `${window.location.origin}/payment/vnpay-return`,
+            });
+            const paymentUrl = payRes.data?.data?.paymentUrl;
+            if (paymentUrl) {
+              window.location.href = paymentUrl;
+              return;
+            }
+          } catch (vnpErr) {
+            const vnpMsg =
+              vnpErr.response?.data?.message ||
+              'Không thể kết nối cổng VNPay. Bạn có thể thanh toán lại trong mục Đơn hàng của tôi.';
+            setOrderSuccess(createdOrder);
+            showToast(vnpMsg);
+            return;
+          }
+        }
+
+        setOrderSuccess(createdOrder);
         showToast('Đặt hàng thành công với phí vận chuyển GHN!');
-        if (onOrderCompleted) onOrderCompleted(res.data.data.order);
       }
     } catch (err) {
       const msg = err.response?.data?.message || 'Đặt hàng thất bại, vui lòng thử lại';
@@ -984,8 +1010,13 @@ const StoreModals = ({ onOrderCompleted }) => {
                     className="w-full h-10 px-3 border border-neutral-300 rounded text-xs font-semibold text-black focus:outline-none focus:border-black"
                   >
                     <option value="cod">Thanh toán khi nhận (COD)</option>
-                    <option value="banking">Chuyển khoản ngân hàng</option>
+                    <option value="vnpay">Thanh toán trực tuyến (VNPay)</option>
                   </select>
+                  {customerInfo.paymentMethod === 'vnpay' && (
+                    <p className="mt-1.5 text-[11px] text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded">
+                      Quý khách sẽ được chuyển sang cổng bảo mật VNPay Sandbox (Thẻ ATM / QR / Ví VNPAY) để hoàn tất thanh toán.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1186,6 +1217,11 @@ const StoreModals = ({ onOrderCompleted }) => {
       {/* MODAL YÊU CẦU ĐỔI / TRẢ CỦA TÔI */}
       {/* ========================================================= */}
       <MyReturnsModal isOpen={isMyReturnsOpen} onClose={() => setIsMyReturnsOpen(false)} />
+
+      {/* ========================================================= */}
+      {/* MODAL THÔNG TIN CỬA HÀNG (SIZE, ĐỔI TRẢ, LIÊN HỆ) */}
+      {/* ========================================================= */}
+      <StoreInfoModals />
 
       {/* ========================================================= */}
       {/* TOAST THÔNG BÁO GÓC DƯỚI BÊN TRÁI */}

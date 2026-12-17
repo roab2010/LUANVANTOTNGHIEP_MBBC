@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getMyOrders } from '../../services/orderApi';
+import { getMyOrders, createVnpayPaymentUrl } from '../../services/orderApi';
 import { getMyReviews } from '../../services/reviewApi';
 import { getMyReturns } from '../../services/returnApi';
 import { useCart } from '../../context/CartContext';
@@ -62,7 +62,29 @@ const getStatusBadge = (status) => {
 
 const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
   const navigate = useNavigate();
-  const { openReturnRequestModal, setIsMyReturnsOpen } = useCart();
+  const { showToast, openReturnRequestModal, setIsMyReturnsOpen } = useCart();
+  const [payingOrderId, setPayingOrderId] = useState(null);
+
+  const handlePayWithVnpay = async (ord) => {
+    setPayingOrderId(ord._id);
+    try {
+      const res = await createVnpayPaymentUrl({
+        orderId: ord._id,
+        orderCode: ord.orderCode,
+        returnUrl: `${window.location.origin}/payment/vnpay-return`,
+      });
+      const paymentUrl = res.data?.data?.paymentUrl;
+      if (paymentUrl) {
+        window.location.href = paymentUrl;
+      } else {
+        showToast('Không nhận được đường dẫn thanh toán VNPay');
+      }
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Không thể khởi tạo thanh toán VNPay');
+    } finally {
+      setPayingOrderId(null);
+    }
+  };
   const [orders, setOrders] = useState([]);
   const [reviewedKeys, setReviewedKeys] = useState(new Set());
   const [returnsMap, setReturnsMap] = useState({});
@@ -143,7 +165,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
               ĐƠN HÀNG CỦA TÔI
             </h3>
             <p className="text-[11px] text-neutral-400 mt-0.5">
-              Theo dõi tình trạng đơn hàng & thông tin biến thể quần áo
+              Theo dõi tình trạng đơn hàng & thông tin size, màu sắc đã đặt
             </p>
           </div>
           
@@ -210,7 +232,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                 BẠN CHƯA CÓ ĐƠN HÀNG NÀO
               </h4>
               <p className="text-xs text-neutral-500 max-w-sm mx-auto mb-6">
-                Các sản phẩm bạn đặt mua sẽ hiển thị chi tiết tại đây kèm tình trạng vận chuyển và biến thể size, màu sắc.
+                Các sản phẩm bạn đặt mua sẽ hiển thị chi tiết tại đây kèm tình trạng vận chuyển, size và màu sắc.
               </p>
               <button
                 onClick={() => {
@@ -242,7 +264,11 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
 
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] font-semibold text-neutral-500">
-                        {ord.paymentMethod === 'banking' ? 'Chuyển khoản' : 'COD'}:
+                        {ord.paymentMethod === 'vnpay'
+                          ? 'VNPay'
+                          : ord.paymentMethod === 'banking'
+                            ? 'Chuyển khoản'
+                            : 'COD'}:
                       </span>
                       <span
                         className={`text-[10px] font-bold px-1.5 py-0.5 border ${
@@ -387,6 +413,25 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                         </p>
                       )}
                     </div>
+
+                    {/* Nút thanh toán lại VNPay nếu đơn chưa thanh toán */}
+                    {ord.paymentStatus === 'unpaid' &&
+                      (ord.paymentMethod === 'vnpay' || ord.paymentMethod === 'banking') &&
+                      ord.status !== 'cancelled' && (
+                        <div className="w-full pt-2.5 mt-2 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] text-amber-700 font-medium">
+                            Đơn hàng đang chờ thanh toán trực tuyến qua VNPay
+                          </span>
+                          <button
+                            type="button"
+                            disabled={payingOrderId === ord._id}
+                            onClick={() => handlePayWithVnpay(ord)}
+                            className="px-3.5 py-1.5 bg-[#005baa] hover:bg-[#004687] disabled:opacity-60 text-white text-[10px] font-bold uppercase tracking-wider transition-colors shadow-2xs cursor-pointer"
+                          >
+                            {payingOrderId === ord._id ? 'Đang chuyển hướng...' : 'Thanh toán VNPay ngay'}
+                          </button>
+                        </div>
+                      )}
 
                     {/* Thanh thao tác Đổi / Trả dành cho đơn đã giao thành công */}
                     {ord.status === 'delivered' && (

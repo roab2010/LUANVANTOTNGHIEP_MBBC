@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 
 // Assets
 import slideImg from '../../assets/slide.jpg';
@@ -93,6 +93,10 @@ const formatPrice = (val) => {
 const CustomerHome = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // About Us Active Tab ('story' | 'philosophy' | 'stores')
+  const [activeAboutTab, setActiveAboutTab] = useState('story');
 
   // Header Hover & Scroll State
   const [isHeaderHovered, setIsHeaderHovered] = useState(false);
@@ -111,6 +115,8 @@ const CustomerHome = () => {
     setIsCartOpen,
     setIsMyOrdersOpen,
     setIsMyReviewsOpen,
+    setIsMyReturnsOpen,
+    setActiveFooterModal,
     showToast,
   } = useCart();
 
@@ -219,11 +225,11 @@ const CustomerHome = () => {
     const list =
       activeCategories.length > 0
         ? activeCategories.filter(
-            (cat) =>
-              cat &&
-              cat.toUpperCase() !== 'NEW ARRIVALS' &&
-              cat.toUpperCase() !== 'HÀNG MỚI VỀ'
-          )
+          (cat) =>
+            cat &&
+            cat.toUpperCase() !== 'NEW ARRIVALS' &&
+            cat.toUpperCase() !== 'HÀNG MỚI VỀ'
+        )
         : ['ÁO', 'ÁO KHOÁC', 'QUẦN', 'PHỤ KIỆN'];
     const items = list.map((cat) => ({ label: cat, filter: cat }));
     items.push({ label: 'HÀNG MỚI VỀ', filter: 'NEW ARRIVALS' });
@@ -260,6 +266,24 @@ const CustomerHome = () => {
   useEffect(() => {
     fetchBackendProducts();
   }, []);
+
+  // Tự động mở đúng tab & cuộn mượt khi điều hướng từ trang khác với hash (#about-story, #about-philosophy, #about-stores, #shipping-section)
+  useEffect(() => {
+    if (!location.hash) return;
+    const hash = location.hash;
+    if (hash === '#about-story') {
+      setActiveAboutTab('story');
+      setTimeout(() => document.getElementById('about-section')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    } else if (hash === '#about-philosophy') {
+      setActiveAboutTab('philosophy');
+      setTimeout(() => document.getElementById('about-section')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    } else if (hash === '#about-stores') {
+      setActiveAboutTab('stores');
+      setTimeout(() => document.getElementById('about-section')?.scrollIntoView({ behavior: 'smooth' }), 150);
+    } else if (hash === '#about-section' || hash === '#shipping-section') {
+      setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 150);
+    }
+  }, [location.hash]);
 
   // Lắng nghe scroll để trượt thanh trắng
   useEffect(() => {
@@ -365,8 +389,8 @@ const CustomerHome = () => {
         onMouseEnter={() => setIsHeaderHovered(true)}
         onMouseLeave={() => setIsHeaderHovered(false)}
         className={`fixed top-0 left-0 w-full z-50 transition-all duration-300 ease-out ${isHeaderActive
-            ? 'bg-white text-black shadow-[0_4px_20px_rgba(0,0,0,0.06)] border-b border-neutral-100 translate-y-0'
-            : 'bg-transparent text-white border-b border-transparent'
+          ? 'bg-white text-black shadow-[0_4px_20px_rgba(0,0,0,0.06)] border-b border-neutral-100 translate-y-0'
+          : 'bg-transparent text-white border-b border-transparent'
           }`}
       >
         <div className="w-full px-6 sm:px-10 lg:px-14 xl:px-16 flex items-center justify-between h-20 sm:h-22">
@@ -389,7 +413,7 @@ const CustomerHome = () => {
             </span>
           </div>
 
-          {/* CỘT GIỮA: MENU NAVIGATION (VỀ CHÚNG TÔI ⌵, CỬA HÀNG ⌵, CHIẾN DỊCH ⌵, GIAO HÀNG TOÀN CẦU ⌵) */}
+          {/* CỘT GIỮA: MENU NAVIGATION (VỀ CHÚNG TÔI ⌵, CỬA HÀNG ⌵, GIAO HÀNG TOÀN QUỐC ⌵, ƯU ĐÃI) */}
           <nav className="hidden md:flex items-center gap-8 lg:gap-12" aria-label="Menu chính">
 
             {/* VỀ CHÚNG TÔI */}
@@ -408,16 +432,21 @@ const CustomerHome = () => {
               <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
                 {/* Hit-box bridge giúp lướt chuột mượt mà 100% không bao giờ rớt hover */}
                 <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
-                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[210px]">
-                  {['CÂU CHUYỆN THƯƠNG HIỆU', 'TRIẾT LÝ PHONG CÁCH', 'HỆ THỐNG CỬA HÀNG'].map((sub) => (
+                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[230px]">
+                  {[
+                    { key: 'story', label: 'CÂU CHUYỆN THƯƠNG HIỆU' },
+                    { key: 'philosophy', label: 'TRIẾT LÝ PHONG CÁCH' },
+                    { key: 'stores', label: 'HỆ THỐNG CỬA HÀNG' },
+                  ].map((sub) => (
                     <button
-                      key={sub}
+                      key={sub.key}
                       onClick={() => {
+                        setActiveAboutTab(sub.key);
                         document.getElementById('about-section')?.scrollIntoView({ behavior: 'smooth' });
                       }}
                       className="block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-800 hover:text-black hover:translate-x-1.5 transition-all"
                     >
-                      {sub}
+                      {sub.label}
                     </button>
                   ))}
                 </div>
@@ -449,8 +478,8 @@ const CustomerHome = () => {
                         navigate(`/category/${encodeURIComponent(item.filter)}`);
                       }}
                       className={`block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase hover:translate-x-1.5 transition-all flex items-center justify-between ${item.filter === 'NEW ARRIVALS'
-                          ? 'text-[#b91c1c] hover:text-[#991b1b]'
-                          : 'text-neutral-800 hover:text-black'
+                        ? 'text-[#b91c1c] hover:text-[#991b1b]'
+                        : 'text-neutral-800 hover:text-black'
                         }`}
                     >
                       <span>{item.label}</span>
@@ -465,39 +494,7 @@ const CustomerHome = () => {
               </div>
             </div>
 
-            {/* CHIẾN DỊCH */}
-            <div className="group relative py-2">
-              <button
-                onClick={() => {
-                  document.getElementById('hero-banner')?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className={`text-[12px] sm:text-[13px] font-bold tracking-[0.12em] uppercase transition-colors flex items-center gap-1 focus:outline-none ${isHeaderActive ? 'text-black hover:text-neutral-600' : 'text-white hover:text-white/80'
-                  }`}
-              >
-                <span>CHIẾN DỊCH</span>
-                <ChevronDownIcon className="w-3 h-3 transition-transform duration-200 group-hover:rotate-180" />
-              </button>
-
-              <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
-                {/* Hit-box bridge */}
-                <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
-                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[220px]">
-                  {['BST GA BA SON', 'CHIẾN DỊCH CYBER'].map((sub) => (
-                    <button
-                      key={sub}
-                      onClick={() => {
-                        document.getElementById('hero-banner')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-800 hover:text-black hover:translate-x-1.5 transition-all"
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* GIAO HÀNG TOÀN CẦU */}
+            {/* GIAO HÀNG TOÀN QUỐC */}
             <div className="group relative py-2">
               <button
                 onClick={() => {
@@ -506,15 +503,15 @@ const CustomerHome = () => {
                 className={`text-[12px] sm:text-[13px] font-bold tracking-[0.12em] uppercase transition-colors flex items-center gap-1 focus:outline-none ${isHeaderActive ? 'text-black hover:text-neutral-600' : 'text-white hover:text-white/80'
                   }`}
               >
-                <span>GIAO HÀNG TOÀN CẦU</span>
+                <span>GIAO HÀNG TOÀN QUỐC</span>
                 <ChevronDownIcon className="w-3 h-3 transition-transform duration-200 group-hover:rotate-180" />
               </button>
 
               <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
                 {/* Hit-box bridge */}
                 <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
-                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[230px]">
-                  {['GIAO HÀNG TOÀN QUỐC', 'CHÍNH SÁCH ĐỔI SIZE 30 NGÀY', 'QUY CHUẨN ĐÓNG HỘP'].map((sub) => (
+                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[240px]">
+                  {['PHÍ SHIP ĐỒNG BỘ GHN', 'CHÍNH SÁCH ĐỔI TRẢ', 'THANH TOÁN & HÓA ĐƠN'].map((sub) => (
                     <button
                       key={sub}
                       onClick={() => {
@@ -532,9 +529,8 @@ const CustomerHome = () => {
             {/* ƯU ĐÃI & KHUYẾN MÃI (TRUNG TÂM VOUCHER) */}
             <Link
               to="/promotions"
-              className={`text-[12px] sm:text-[13px] font-bold tracking-[0.12em] uppercase transition-colors flex items-center gap-1.5 focus:outline-none ${
-                isHeaderActive ? 'text-red-600 hover:text-red-700' : 'text-red-400 hover:text-red-300'
-              }`}
+              className={`text-[12px] sm:text-[13px] font-bold tracking-[0.12em] uppercase transition-colors flex items-center gap-1.5 focus:outline-none ${isHeaderActive ? 'text-red-600 hover:text-red-700' : 'text-red-400 hover:text-red-300'
+                }`}
             >
               <span>ƯU ĐÃI</span>
               <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
@@ -657,6 +653,22 @@ const CustomerHome = () => {
                       </span>
                       <span>Kho voucher của tôi</span>
                     </Link>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMyReturnsOpen(true);
+                        setUserDropdownOpen(false);
+                      }}
+                      className="w-full text-left py-2 px-2 text-[11px] font-bold uppercase tracking-wider text-neutral-800 hover:text-black hover:bg-neutral-50 transition-colors flex items-center gap-3 whitespace-nowrap rounded group"
+                    >
+                      <span className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200/60 text-blue-600 flex items-center justify-center shrink-0 transition-all duration-200 group-hover:bg-blue-200 group-hover:border-blue-400 group-hover:text-blue-800 shadow-xs">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                        </svg>
+                      </span>
+                      <span>Yêu cầu đổi / trả hàng</span>
+                    </button>
 
                     {user.role === 'admin' && (
                       <button
@@ -804,6 +816,21 @@ const CustomerHome = () => {
                     type="button"
                     onClick={() => {
                       setMobileMenuOpen(false);
+                      setIsMyReturnsOpen(true);
+                    }}
+                    className="w-full text-left py-2 px-2.5 text-xs font-black uppercase tracking-[0.08em] text-neutral-900 hover:text-black flex items-center gap-2.5 rounded-lg hover:bg-neutral-50"
+                  >
+                    <span className="w-6 h-6 rounded-md bg-blue-50 text-blue-600 border border-blue-200/50 flex items-center justify-center shrink-0">
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                      </svg>
+                    </span>
+                    <span>Yêu cầu đổi / trả hàng</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
                       handleLogout();
                     }}
                     className="w-full text-center py-2 bg-black text-white text-xs font-bold uppercase tracking-wider mt-2"
@@ -874,8 +901,8 @@ const CustomerHome = () => {
                 key={cat}
                 onClick={() => setSelectedCategory(cat)}
                 className={`text-[12px] sm:text-[13px] font-bold tracking-[0.14em] uppercase transition-colors relative pb-1 ${selectedCategory === cat
-                    ? 'text-black font-black'
-                    : 'text-neutral-400 hover:text-black'
+                  ? 'text-black font-black'
+                  : 'text-neutral-400 hover:text-black'
                   }`}
               >
                 {cat === 'ALL' ? 'TẤT CẢ' : cat}
@@ -935,7 +962,7 @@ const CustomerHome = () => {
 
                     {/* Dòng metadata kích thước / biến thể */}
                     <p className="text-[12px] text-neutral-400 font-normal mt-3 text-left">
-                      {hasVariants ? `+${variantSizes.length} Kích thước (${product.variants.length} biến thể)` : (product.stock > 0 ? `Còn ${product.stock} ${product.unit || 'cái'}` : 'Hết hàng')}
+                      {hasVariants ? `+${variantSizes.length} Kích thước (${product.variants.length} mẫu)` : (product.stock > 0 ? `Còn ${product.stock} ${product.unit || 'cái'}` : 'Hết hàng')}
                     </p>
 
                     {/* Tên sản phẩm - bấm để xem chi tiết */}
@@ -1000,35 +1027,180 @@ const CustomerHome = () => {
       </main>
 
       {/* ========================================================= */}
-      {/* ABOUT US SECTION */}
+      {/* ABOUT US SECTION (3 TAB CHUYÊN BIỆT: CÂU CHUYỆN - TRIẾT LÝ - CỬA HÀNG) */}
       {/* ========================================================= */}
-      <section id="about-section" className="w-full border-t border-neutral-100 py-16 px-6 sm:px-12 bg-white text-center">
-        <div className="max-w-3xl mx-auto">
-          <h3 className="text-xl sm:text-2xl font-extrabold tracking-[0.24em] text-black uppercase mb-4">
-            VỀ M.B.B.C
-          </h3>
-          <p className="text-xs sm:text-sm text-neutral-600 leading-relaxed font-medium">
-            M.B.B.C là thương hiệu thời trang đường phố đương đại, tập trung vào cấu trúc phom dáng Boxy Oversize, chất liệu Heavyweight Cotton dệt độc quyền và tinh thần tự do không rào cản.
-          </p>
+      <section id="about-section" className="w-full border-t border-neutral-100 py-16 sm:py-20 px-6 sm:px-12 bg-white">
+        <div className="max-w-5xl mx-auto">
+          <div className="text-center mb-10">
+            <span className="text-[10px] font-black tracking-[0.26em] text-[#b91c1c] uppercase block mb-2">
+              M.B.B.C STUDIO &amp; STREETWEAR
+            </span>
+            <h3 className="text-2xl sm:text-3xl font-extrabold tracking-[0.2em] text-black uppercase mb-3">
+              VỀ M.B.B.C
+            </h3>
+            <p className="text-xs sm:text-sm text-neutral-500 max-w-2xl mx-auto leading-relaxed">
+              Thương hiệu thời trang đường phố đương đại chú trọng cấu trúc phom dáng, chất liệu bền bỉ và trải nghiệm mua sắm minh bạch.
+            </p>
+          </div>
+
+          {/* Thanh chuyển đổi 3 nội dung tương ứng 3 mục con trên Header */}
+          <div className="flex flex-wrap justify-center border-b border-neutral-200 mb-10 gap-2 sm:gap-8">
+            {[
+              { key: 'story', label: 'CÂU CHUYỆN THƯƠNG HIỆU' },
+              { key: 'philosophy', label: 'TRIẾT LÝ PHONG CÁCH' },
+              { key: 'stores', label: 'HỆ THỐNG CỬA HÀNG' },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveAboutTab(tab.key)}
+                className={`pb-3.5 px-2 text-[11px] sm:text-xs font-black tracking-[0.16em] uppercase border-b-2 transition-all cursor-pointer ${activeAboutTab === tab.key
+                  ? 'border-black text-black'
+                  : 'border-transparent text-neutral-400 hover:text-neutral-700'
+                  }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          {/* TAB 1: CÂU CHUYỆN THƯƠNG HIỆU */}
+          {activeAboutTab === 'story' && (
+            <div id="about-story" className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start text-left animate-fade-in">
+              <div className="md:col-span-5 bg-black text-white p-8 rounded-xs">
+                <span className="text-[10px] font-black tracking-[0.22em] text-[#b91c1c] uppercase block mb-2">
+                  CÂU CHUYỆN THƯƠNG HIỆU
+                </span>
+                <h4 className="text-xl font-black uppercase tracking-wide leading-snug mb-4">
+                  KHỞI NGUỒN TỪ NHỊP SỐNG ĐƯỜNG PHỐ SÀI GÒN
+                </h4>
+                <p className="text-xs text-neutral-300 leading-relaxed">
+                  M.B.B.C được hình thành từ mong muốn tạo nên những sản phẩm streetwear vừa mang cá tính thị giác mạnh mẽ, vừa đủ thoải mái để đồng hành cùng bạn trong nhịp sống năng động hằng ngày.
+                </p>
+              </div>
+
+              <div className="md:col-span-7 space-y-4 text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                <p>
+                  Bắt đầu từ những thiết kế áo thun Graphic và Boxy Oversize đầu tiên tại <strong className="text-black">TP. Hồ Chí Minh</strong>, M.B.B.C không chạy theo số lượng ồ ạt mà tập trung hoàn thiện từng chi tiết: từ định lượng vải Heavyweight Cotton, độ đứng vai của phom áo cho đến kỹ thuật in ấn sắc nét, ít bong tróc theo thời gian.
+                </p>
+                <p>
+                  Mỗi dòng sản phẩm — từ <strong className="text-black">Áo thun (Tee)</strong>, <strong className="text-black">Áo khoác Denim (Jacket)</strong> cho đến phụ kiện nón, thắt lưng — đều được gia công trực tiếp cùng các xưởng may đối tác uy tín trong nước và kiểm duyệt chất lượng nghiêm ngặt tại kho trước khi xuất bán.
+                </p>
+                <p>
+                  Trên nền tảng trực tuyến của M.B.B.C, mọi thông số tồn kho theo từng Size, từng Màu sắc và hình ảnh thực tế đều được cập nhật minh bạch theo thời gian thực để khách hàng yên tâm lựa chọn đúng sản phẩm ưng ý.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: TRIẾT LÝ PHONG CÁCH */}
+          {activeAboutTab === 'philosophy' && (
+            <div id="about-philosophy" className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left animate-fade-in">
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-3">
+                <span className="text-[11px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  01 / PHOM DÁNG
+                </span>
+                <h4 className="text-base font-black uppercase tracking-wide text-black">
+                  BOXY OVERSIZE ĐẶC TRƯNG
+                </h4>
+                <p className="text-xs sm:text-[13px] text-neutral-600 leading-relaxed">
+                  Thiết kế phần vai hơi trễ cùng chiều dài thân áo cân đối giúp che khuyết điểm tốt, tạo cảm giác phóng khoáng nhưng vẫn giữ được nét gọn gàng, chỉn chu cho cả nam và nữ.
+                </p>
+              </div>
+
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-3">
+                <span className="text-[11px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  02 / CHẤT LIỆU
+                </span>
+                <h4 className="text-base font-black uppercase tracking-wide text-black">
+                  HEAVYWEIGHT COTTON &amp; DENIM
+                </h4>
+                <p className="text-xs sm:text-[13px] text-neutral-600 leading-relaxed">
+                  Ưu tiên sử dụng chất liệu Cotton định lượng cao thoáng khí và Denim dày dặn, giúp trang phục giữ vững cấu trúc phom ban đầu, hạn chế nhăn nhàu và bai dão sau nhiều lần giặt.
+                </p>
+              </div>
+
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-3">
+                <span className="text-[11px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  03 / ỨNG DỤNG
+                </span>
+                <h4 className="text-base font-black uppercase tracking-wide text-black">
+                  TỐI GIẢN &amp; DỄ PHỐI ĐỒ
+                </h4>
+                <p className="text-xs sm:text-[13px] text-neutral-600 leading-relaxed">
+                  Bảng màu trung tính (Đen, Trắng, Xám, Xanh Wash) kết hợp các điểm nhấn đồ họa đặc trưng giúp bạn dễ dàng phối lớp (layering) cùng quần jean, nón trucker hay phụ kiện mỗi ngày.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: HỆ THỐNG CỬA HÀNG & LIÊN HỆ */}
+          {activeAboutTab === 'stores' && (
+            <div id="about-stores" className="grid grid-cols-1 md:grid-cols-3 gap-6 text-left animate-fade-in">
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-2.5">
+                <span className="text-[10px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  TP. HỒ CHÍ MINH
+                </span>
+                <h4 className="text-sm font-black uppercase tracking-wider text-black">
+                  KHO TRUNG TÂM &amp; STUDIO M.B.B.C
+                </h4>
+                <p className="text-xs text-neutral-600 leading-relaxed">
+                  Khu vực Quận 4, TP. Hồ Chí Minh nơi lưu trữ hàng hóa, đóng gói đơn hàng và tiếp nhận kiểm tra các yêu cầu đổi/trả sản phẩm trên toàn quốc.
+                </p>
+              </div>
+
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-2.5">
+                <span className="text-[10px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  MUA SẮM TRỰC TUYẾN
+                </span>
+                <h4 className="text-sm font-black uppercase tracking-wider text-black">
+                  WEBSITE CHÍNH THỨC 24/7
+                </h4>
+                <p className="text-xs text-neutral-600 leading-relaxed">
+                  Đặt hàng trực tuyến nhanh chóng, tự động áp dụng voucher ưu đãi và theo dõi từng bước xử lý đơn hàng ngay trong mục tài khoản cá nhân.
+                </p>
+              </div>
+
+              <div className="p-6 bg-[#fafafa] border border-neutral-200 rounded-xs space-y-2.5">
+                <span className="text-[10px] font-black tracking-[0.2em] text-[#b91c1c] uppercase block">
+                  HỖ TRỢ KHÁCH HÀNG
+                </span>
+                <h4 className="text-sm font-black uppercase tracking-wider text-black">
+                  KÊNH LIÊN HỆ TRỰC TIẾP
+                </h4>
+                <div className="text-xs text-neutral-600 space-y-1">
+                  <p><strong className="text-black">Hotline:</strong>  039 778 9902</p>
+                  <p><strong className="text-black">Email:</strong> baohainao2016@gmail.com</p>
+                  <p><strong className="text-black">Thời gian:</strong> 09:00 – 21:00 (Thứ 2 – Chủ nhật)</p>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       {/* ========================================================= */}
-      {/* WORLDWIDE SHIPPING SECTION */}
+      {/* DOMESTIC SHIPPING & POLICY SECTION */}
       {/* ========================================================= */}
       <section id="shipping-section" className="w-full border-t border-neutral-100 py-12 px-6 sm:px-12 bg-[#fafafa]">
         <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
           <div>
-            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1">GIAO HÀNG TOÀN QUỐC</h4>
-            <p className="text-xs text-neutral-500 font-medium">Miễn phí giao hàng cho mọi đơn từ 500.000₫</p>
+            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1.5">GIAO HÀNG TOÀN QUỐC (GHN)</h4>
+            <p className="text-xs text-neutral-500 font-medium leading-relaxed">
+              Kết nối trực tiếp Giao Hàng Nhanh (GHN), tính phí vận chuyển minh bạch theo từng Quận/Huyện &amp; Phường/Xã
+            </p>
           </div>
           <div>
-            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1">ĐỔI SIZE 30 NGÀY</h4>
-            <p className="text-xs text-neutral-500 font-medium">Hỗ trợ đổi size tận nơi, thủ tục nhanh chóng</p>
+            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1.5">HỖ TRỢ ĐỔI TRẢ LINH HOẠT</h4>
+            <p className="text-xs text-neutral-500 font-medium leading-relaxed">
+              Gửi yêu cầu đổi/trả trực tuyến ngay trong mục Đơn hàng của tôi khi sản phẩm còn nguyên tem mác
+            </p>
           </div>
           <div>
-            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1">CHÍNH HÃNG 100%</h4>
-            <p className="text-xs text-neutral-500 font-medium">Đóng gói hộp signature bảo vệ form áo</p>
+            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1.5">COD &amp; HÓA ĐƠN ĐIỆN TỬ</h4>
+            <p className="text-xs text-neutral-500 font-medium leading-relaxed">
+              Hỗ trợ thanh toán COD khi nhận hàng hoặc chuyển khoản, kèm email xác nhận đơn hàng &amp; hóa đơn PDF
+            </p>
           </div>
         </div>
       </section>
@@ -1054,13 +1226,13 @@ const CustomerHome = () => {
             </div>
 
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
-              <button onClick={() => showToast('Chính sách đổi trả')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
                 Chính sách đổi trả
               </button>
-              <button onClick={() => showToast('Hướng dẫn chọn size')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size
               </button>
-              <button onClick={() => showToast('Liên hệ hỗ trợ')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('contact')} className="hover:text-white transition-colors cursor-pointer">
                 Liên hệ
               </button>
             </div>
@@ -1162,10 +1334,10 @@ const CustomerHome = () => {
                                 }
                               }}
                               className={`px-3.5 py-2 text-xs font-extrabold border transition-all ${quickViewSize === sz
-                                  ? 'bg-black text-white border-black shadow-xs'
-                                  : isSizeEmpty
-                                    ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through'
-                                    : 'border-neutral-300 text-black hover:border-black'
+                                ? 'bg-black text-white border-black shadow-xs'
+                                : isSizeEmpty
+                                  ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through'
+                                  : 'border-neutral-300 text-black hover:border-black'
                                 }`}
                             >
                               {sz}
@@ -1194,10 +1366,10 @@ const CustomerHome = () => {
                                 key={cl}
                                 onClick={() => setQuickViewColor(cl)}
                                 className={`px-3 py-1.5 text-xs font-bold border transition-all ${quickViewColor === cl
-                                    ? 'bg-black text-white border-black shadow-xs'
-                                    : isColorEmpty
-                                      ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through'
-                                      : 'border-neutral-300 text-black hover:border-black'
+                                  ? 'bg-black text-white border-black shadow-xs'
+                                  : isColorEmpty
+                                    ? 'border-neutral-200 text-neutral-300 bg-neutral-50 line-through'
+                                    : 'border-neutral-300 text-black hover:border-black'
                                   }`}
                               >
                                 {cl}
@@ -1213,7 +1385,7 @@ const CustomerHome = () => {
                     <div className="pt-2">
                       {isOutOfStock ? (
                         <div className="p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded text-center">
-                          Biến thể ({quickViewSize}{quickViewColor ? ` - ${quickViewColor}` : ''}) hiện đã HẾT HÀNG
+                          Mẫu ({quickViewSize}{quickViewColor ? ` - ${quickViewColor}` : ''}) hiện đã HẾT HÀNG
                         </div>
                       ) : (
                         <div className="text-xs text-neutral-500 font-medium">

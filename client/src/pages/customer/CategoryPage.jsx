@@ -73,7 +73,7 @@ const CategoryPage = () => {
   const { category: rawCategoryParam } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { showToast } = useCart();
+  const { showToast, setActiveFooterModal } = useCart();
 
   // Giải mã tên danh mục từ URL param (mặc định: 'ALL')
   const currentCategory = useMemo(() => {
@@ -1233,13 +1233,13 @@ const CategoryPage = () => {
               <span className="uppercase text-neutral-400">All rights reserved.</span>
             </div>
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
-              <button onClick={() => showToast('Chính sách đổi trả trong 30 ngày')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
                 Chính sách đổi trả
               </button>
-              <button onClick={() => showToast('Hướng dẫn chọn size chuẩn')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size
               </button>
-              <button onClick={() => showToast('Liên hệ hỗ trợ MBBC')} className="hover:text-white transition-colors">
+              <button type="button" onClick={() => setActiveFooterModal('contact')} className="hover:text-white transition-colors cursor-pointer">
                 Liên hệ
               </button>
             </div>

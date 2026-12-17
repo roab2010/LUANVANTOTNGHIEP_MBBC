@@ -30,7 +30,10 @@ const PromotionsCenterPage = () => {
 
       const res = await getPublicPromotions(params);
       if (res.data?.success) {
-        setPromotions(res.data.data.promotions || []);
+        const activeOnly = (res.data.data.promotions || []).filter(
+          (p) => p.computedStatus !== 'expired' && p.computedStatus !== 'paused'
+        );
+        setPromotions(activeOnly);
       } else {
         throw new Error(res.data?.message || 'Không thể tải danh sách ưu đãi');
       }
@@ -73,9 +76,19 @@ const PromotionsCenterPage = () => {
   };
 
   const handleUseNow = (promo) => {
-    // Mở giỏ hàng hoặc dẫn đến cửa hàng
+    if (promo.code) {
+      sessionStorage.setItem('mbbc_applied_promo_code', promo.code);
+    }
     showToast(`Đã chọn ưu đãi: ${promo.name}`);
     setIsCartOpen(true);
+  };
+
+  const handleShopNow = (promo) => {
+    if (promo.scope === 'product' && Array.isArray(promo.applicableCategories) && promo.applicableCategories.length > 0) {
+      navigate(`/category/${encodeURIComponent(promo.applicableCategories[0])}`);
+    } else {
+      navigate('/shop');
+    }
   };
 
   const handleRequireLogin = () => {
@@ -228,6 +241,7 @@ const PromotionsCenterPage = () => {
                   isLoggedIn={isAuthenticated}
                   onSave={handleSaveVoucher}
                   onUseNow={handleUseNow}
+                  onShopNow={handleShopNow}
                   onRequireLogin={handleRequireLogin}
                 />
               </div>

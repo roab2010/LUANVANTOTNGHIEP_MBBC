@@ -280,20 +280,19 @@ const StoreHeader = ({
               </button>
               <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
                 <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
-                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[220px]">
-                  {['CÂU CHUYỆN THƯƠNG HIỆU', 'TRIẾT LÝ PHONG CÁCH', 'HỆ THỐNG CỬA HÀNG'].map((sub) => (
+                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[230px]">
+                  {[
+                    { hash: '#about-story', label: 'CÂU CHUYỆN THƯƠNG HIỆU' },
+                    { hash: '#about-philosophy', label: 'TRIẾT LÝ PHONG CÁCH' },
+                    { hash: '#about-stores', label: 'HỆ THỐNG CỬA HÀNG' },
+                  ].map((sub) => (
                     <button
-                      key={sub}
+                      key={sub.hash}
                       type="button"
-                      onClick={() => {
-                        navigate('/');
-                        setTimeout(() => {
-                          document.getElementById('about-section')?.scrollIntoView({ behavior: 'smooth' });
-                        }, 100);
-                      }}
+                      onClick={() => navigate(`/${sub.hash}`)}
                       className="block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-800 hover:text-black hover:translate-x-1.5 transition-all"
                     >
-                      {sub}
+                      {sub.label}
                     </button>
                   ))}
                 </div>
@@ -344,63 +343,25 @@ const StoreHeader = ({
               </div>
             </div>
 
-            {/* CHIẾN DỊCH */}
+            {/* GIAO HÀNG TOÀN QUỐC */}
             <div className="group relative py-2">
               <button
                 type="button"
-                onClick={() => {
-                  navigate('/');
-                  setTimeout(() => {
-                    document.getElementById('hero-banner')?.scrollIntoView({ behavior: 'smooth' });
-                  }, 100);
-                }}
+                onClick={() => navigate('/#shipping-section')}
                 className={`text-[12px] lg:text-[13px] font-bold tracking-[0.14em] uppercase transition-colors flex items-center gap-1.5 focus:outline-none ${isHeaderActive ? 'text-black hover:text-neutral-600' : 'text-white hover:text-white/80'
                   }`}
               >
-                <span>CHIẾN DỊCH</span>
-                <ChevronDownIcon className="w-3 h-3 transition-transform duration-200 group-hover:rotate-180" />
-              </button>
-              <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
-                <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
-                <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[220px]">
-                  {['BST GA BA SON', 'CHIẾN DỊCH CYBER'].map((sub) => (
-                    <button
-                      key={sub}
-                      type="button"
-                      onClick={() => navigate('/')}
-                      className="block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-800 hover:text-black hover:translate-x-1.5 transition-all"
-                    >
-                      {sub}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* GIAO HÀNG TOÀN CẦU */}
-            <div className="group relative py-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigate('/');
-                  setTimeout(() => {
-                    document.getElementById('shipping-section')?.scrollIntoView({ behavior: 'smooth' });
-                  }, 100);
-                }}
-                className={`text-[12px] lg:text-[13px] font-bold tracking-[0.14em] uppercase transition-colors flex items-center gap-1.5 focus:outline-none ${isHeaderActive ? 'text-black hover:text-neutral-600' : 'text-white hover:text-white/80'
-                  }`}
-              >
-                <span>GIAO HÀNG TOÀN CẦU</span>
+                <span>GIAO HÀNG TOÀN QUỐC</span>
                 <ChevronDownIcon className="w-3 h-3 transition-transform duration-200 group-hover:rotate-180" />
               </button>
               <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
                 <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
                 <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[240px]">
-                  {['GIAO HÀNG TOÀN QUỐC', 'CHÍNH SÁCH ĐỔI SIZE 30 NGÀY', 'QUY CHUẨN ĐÓNG HỘP'].map((sub) => (
+                  {['PHÍ SHIP ĐỒNG BỘ GHN', 'CHÍNH SÁCH ĐỔI TRẢ', 'THANH TOÁN & HÓA ĐƠN'].map((sub) => (
                     <button
                       key={sub}
                       type="button"
-                      onClick={() => navigate('/')}
+                      onClick={() => navigate('/#shipping-section')}
                       className="block w-full text-left py-2 text-[12px] font-bold tracking-[0.14em] uppercase text-neutral-800 hover:text-black hover:translate-x-1.5 transition-all"
                     >
                       {sub}
@@ -687,34 +648,17 @@ const StoreHeader = ({
                 </button>
               </div>
 
-              {/* CHIẾN DỊCH */}
+              {/* GIAO HÀNG TOÀN QUỐC */}
               <div className="border-b border-neutral-100 pb-3">
                 <button
                   type="button"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    navigate('/');
+                    navigate('/#shipping-section');
                   }}
                   className="w-full text-left py-2 text-[13px] font-bold uppercase tracking-[0.14em] text-neutral-800 hover:text-black"
                 >
-                  CHIẾN DỊCH
-                </button>
-              </div>
-
-              {/* GIAO HÀNG TOÀN CẦU */}
-              <div className="border-b border-neutral-100 pb-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    navigate('/');
-                    setTimeout(() => {
-                      document.getElementById('shipping-section')?.scrollIntoView({ behavior: 'smooth' });
-                    }, 100);
-                  }}
-                  className="w-full text-left py-2 text-[13px] font-bold uppercase tracking-[0.14em] text-neutral-800 hover:text-black"
-                >
-                  GIAO HÀNG TOÀN CẦU
+                  GIAO HÀNG TOÀN QUỐC
                 </button>
               </div>
 

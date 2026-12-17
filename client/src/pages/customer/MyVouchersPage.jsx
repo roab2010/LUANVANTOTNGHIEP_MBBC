@@ -15,8 +15,8 @@ const MyVouchersPage = () => {
   const { setIsCartOpen, showToast } = useCart();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('usable'); // usable | used | expired
-  const [vouchersData, setVouchersData] = useState({ usable: [], used: [], expired: [], total: 0 });
+  const [activeTab, setActiveTab] = useState('usable'); // usable | expiringSoon | used
+  const [vouchersData, setVouchersData] = useState({ usable: [], expiringSoon: [], used: [], total: 0 });
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState(null);
 
@@ -128,6 +128,27 @@ const MyVouchersPage = () => {
 
           <button
             type="button"
+            onClick={() => setActiveTab('expiringSoon')}
+            className={`flex-1 py-3.5 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center flex items-center justify-center gap-2 ${
+              activeTab === 'expiringSoon'
+                ? 'border-black text-black'
+                : 'border-transparent text-neutral-400 hover:text-neutral-700'
+            }`}
+          >
+            <span>Sắp hết hạn</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] ${
+              activeTab === 'expiringSoon'
+                ? 'bg-red-600 text-white'
+                : vouchersData.expiringSoon?.length > 0
+                ? 'bg-red-100 text-red-700'
+                : 'bg-neutral-100 text-neutral-600'
+            }`}>
+              {vouchersData.expiringSoon?.length || 0}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('used')}
             className={`flex-1 py-3.5 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center flex items-center justify-center gap-2 ${
               activeTab === 'used'
@@ -137,22 +158,7 @@ const MyVouchersPage = () => {
           >
             <span>Đã sử dụng</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] ${activeTab === 'used' ? 'bg-black text-white' : 'bg-neutral-100 text-neutral-600'}`}>
-              {vouchersData.used.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('expired')}
-            className={`flex-1 py-3.5 text-xs font-black uppercase tracking-wider transition-colors border-b-2 text-center flex items-center justify-center gap-2 ${
-              activeTab === 'expired'
-                ? 'border-black text-black'
-                : 'border-transparent text-neutral-400 hover:text-neutral-700'
-            }`}
-          >
-            <span>Đã hết hạn</span>
-            <span className={`px-2 py-0.5 rounded-full text-[10px] ${activeTab === 'expired' ? 'bg-black text-white' : 'bg-neutral-100 text-neutral-600'}`}>
-              {vouchersData.expired.length}
+              {vouchersData.used?.length || 0}
             </span>
           </button>
         </div>
@@ -173,14 +179,16 @@ const MyVouchersPage = () => {
             <h3 className="text-sm font-black uppercase tracking-wider text-neutral-800">
               {activeTab === 'usable'
                 ? 'BẠN CHƯA CÓ VOUCHER NÀO TRONG KHO'
-                : activeTab === 'used'
-                ? 'CHƯA CÓ VOUCHER NÀO ĐÃ SỬ DỤNG'
-                : 'KHÔNG CÓ VOUCHER NÀO HẾT HẠN'}
+                : activeTab === 'expiringSoon'
+                ? 'KHÔNG CÓ VOUCHER NÀO SẮP HẾT HẠN'
+                : 'CHƯA CÓ VOUCHER NÀO ĐÃ SỬ DỤNG'}
             </h3>
             <p className="text-xs text-neutral-500 mt-1 max-w-sm mx-auto">
               {activeTab === 'usable'
                 ? 'Hãy truy cập Trung tâm ưu đãi để khám phá và lưu những mã giảm giá hot nhất cho đơn hàng của bạn.'
-                : 'Các ưu đãi khi sử dụng hoặc hết hạn sẽ được lưu giữ tại đây để bạn tiện theo dõi lịch sử.'}
+                : activeTab === 'expiringSoon'
+                ? 'Các voucher còn hiệu lực dưới 7 ngày sẽ xuất hiện tại đây để bạn kịp thời sử dụng trước khi hết hạn.'
+                : 'Các ưu đãi đã sử dụng trong đơn hàng của bạn sẽ được lưu giữ tại đây để tiện đối soát lịch sử.'}
             </p>
             {activeTab === 'usable' && (
               <button
@@ -195,11 +203,14 @@ const MyVouchersPage = () => {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {currentList.map((promo) => {
-              const isUsableTab = activeTab === 'usable';
+              const isUsableTab = activeTab === 'usable' || activeTab === 'expiringSoon';
               const discountText =
                 promo.discountType === 'percentage'
                   ? `GIẢM ${promo.discountValue}%`
                   : `GIẢM ${formatCurrency(promo.discountValue)}`;
+              const remainingDays = promo.endAt
+                ? Math.max(0, Math.ceil((new Date(promo.endAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+                : null;
 
               return (
                 <div
@@ -281,17 +292,20 @@ const MyVouchersPage = () => {
                   <div className="pt-3 mt-3 border-t border-dashed border-neutral-200 flex items-center justify-between">
                     <div>
                       {isUsableTab ? (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Có thể dùng
-                        </span>
-                      ) : activeTab === 'used' ? (
+                        promo.isExpiringSoon ? (
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-red-600">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                            Sắp hết hạn{remainingDays !== null ? ` (còn ${remainingDays} ngày)` : ''}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Có thể dùng
+                          </span>
+                        )
+                      ) : (
                         <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
                           Đã dùng vào {promo.lastUsedAt ? new Date(promo.lastUsedAt).toLocaleDateString('vi-VN') : 'đơn hàng'}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">
-                          Hết hiệu lực
                         </span>
                       )}
                     </div>

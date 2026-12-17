@@ -318,6 +318,7 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
         minOrderValue: formData.minOrderValue ? Number(formData.minOrderValue) : 0,
         usageLimit: formData.usageLimit ? Number(formData.usageLimit) : null,
         perUserLimit: Number(formData.perUserLimit) || 1,
+        allowSaving: formData.type === 'voucher' ? formData.allowSaving : false,
       };
 
       if (isEdit) {
@@ -777,15 +778,17 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
                 <span>Hiển thị công khai tại Trung tâm ưu đãi</span>
               </label>
 
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={formData.allowSaving}
-                  onChange={(e) => setFormData({ ...formData, allowSaving: e.target.checked })}
-                  className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500"
-                />
-                <span>Cho phép khách hàng lưu vào Kho ưu đãi</span>
-              </label>
+              {formData.type === 'voucher' && (
+                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={formData.allowSaving}
+                    onChange={(e) => setFormData({ ...formData, allowSaving: e.target.checked })}
+                    className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500"
+                  />
+                  <span>Cho phép khách hàng lưu vào Kho ưu đãi</span>
+                </label>
+              )}
             </div>
           </div>
 

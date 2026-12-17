@@ -52,18 +52,21 @@ const getPublicPromotions = async (req, res) => {
     }
 
     const now = new Date();
-    const formatted = promotions.map((p) => {
-      const computedStatus = getComputedStatus(p, now);
-      const isSaved = savedPromoIds.has(p._id.toString());
-      const remainingUses = p.usageLimit !== null ? Math.max(0, p.usageLimit - (p.usedCount || 0)) : null;
+    const formatted = promotions
+      .map((p) => {
+        const computedStatus = getComputedStatus(p, now);
+        const isSaved = savedPromoIds.has(p._id.toString());
+        const remainingUses = p.usageLimit !== null ? Math.max(0, p.usageLimit - (p.usedCount || 0)) : null;
 
-      return {
-        ...p,
-        computedStatus,
-        isSaved,
-        remainingUses,
-      };
-    });
+        return {
+          ...p,
+          computedStatus,
+          isSaved,
+          remainingUses,
+        };
+      })
+      // Ẩn các ưu đãi đã hết hạn / tạm dừng khỏi Trung tâm ưu đãi công khai
+      .filter((p) => p.computedStatus === 'active' || p.computedStatus === 'scheduled');
 
     res.json({
       success: true,
@@ -246,23 +249,32 @@ const getMySavedPromotions = async (req, res) => {
       usedMap.get(pid).push(u);
     });
 
+    const SOON_THRESHOLD_MS = 7 * 24 * 60 * 60 * 1000; // Sắp hết hạn trong vòng 7 ngày
+
     const usable = [];
     const used = [];
-    const expired = [];
+    const expiringSoon = [];
 
     for (const record of savedRecords) {
       const promo = record.promotionId;
-      if (!promo) continue;
+      // Phương án A: Kho voucher cá nhân chỉ lưu các Mã Voucher (không lưu chương trình Tự động)
+      if (!promo || promo.type === 'automatic') continue;
 
       const computedStatus = getComputedStatus(promo, now);
       const userUsageList = usedMap.get(promo._id.toString()) || [];
       const userUsedCount = userUsageList.length;
+
+      const timeRemainingMs = promo.endAt ? new Date(promo.endAt).getTime() - now.getTime() : Infinity;
+      const isExpiringSoon =
+        computedStatus === 'active' && timeRemainingMs > 0 && timeRemainingMs <= SOON_THRESHOLD_MS;
 
       const promoData = {
         ...promo,
         savedAt: record.savedAt,
         computedStatus,
         userUsedCount,
+        isExpiringSoon,
+        timeRemainingMs,
         remainingUses: promo.usageLimit !== null ? Math.max(0, promo.usageLimit - promo.usedCount) : null,
       };
 
@@ -273,22 +285,26 @@ const getMySavedPromotions = async (req, res) => {
           lastUsedAt: userUsageList[userUsageList.length - 1]?.usedAt,
         });
       } else if (computedStatus === 'expired' || computedStatus === 'paused') {
-        expired.push(promoData);
-      } else if (computedStatus === 'active') {
-        usable.push(promoData);
+        // Bỏ qua các voucher đã hết hạn hoặc tạm dừng để không làm rác kho cá nhân
+        continue;
       } else {
-        // scheduled hoặc draft
         usable.push(promoData);
+        if (isExpiringSoon) {
+          expiringSoon.push(promoData);
+        }
       }
     }
+
+    // Sắp xếp tab "Sắp hết hạn" theo hạn dùng gần nhất lên trước
+    expiringSoon.sort((a, b) => new Date(a.endAt) - new Date(b.endAt));
 
     res.json({
       success: true,
       data: {
         usable,
         used,
-        expired,
-        total: savedRecords.length,
+        expiringSoon,
+        total: usable.length + used.length,
       },
     });
   } catch (error) {
@@ -313,6 +329,13 @@ const savePromotion = async (req, res) => {
     const promo = await Promotion.findById(id);
     if (!promo) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy chương trình ưu đãi' });
+    }
+
+    if (promo.type === 'automatic') {
+      return res.status(400).json({
+        success: false,
+        message: 'Ưu đãi tự động được hệ thống áp dụng trực tiếp khi thanh toán, không cần lưu vào ví',
+      });
     }
 
     if (!promo.allowSaving) {

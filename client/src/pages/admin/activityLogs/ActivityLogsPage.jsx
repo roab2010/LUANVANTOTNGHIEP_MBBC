@@ -237,7 +237,7 @@ const ActivityLogsPage = () => {
             <option value="">Tất cả phân hệ</option>
             <option value="AUTH">Xác thực (Đăng nhập/Đăng xuất/Đăng ký)</option>
             <option value="USER">Khách hàng / Người dùng</option>
-            <option value="PRODUCT">Sản phẩm & Biến thể</option>
+            <option value="PRODUCT">Sản phẩm & Mẫu (Size/Màu)</option>
             <option value="CATEGORY">Danh mục sản phẩm</option>
             <option value="SUPPLIER">Nhà cung cấp</option>
             <option value="ORDER">Đơn hàng</option>

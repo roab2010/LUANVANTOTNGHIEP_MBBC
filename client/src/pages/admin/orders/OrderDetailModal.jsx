@@ -135,7 +135,14 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
               <p className="text-xs text-gray-400 font-medium uppercase mb-1">Thông tin đơn</p>
               <p className="text-sm text-gray-600">Thời gian: <span className="font-medium text-gray-800">{formatDate(order.createdAt)}</span></p>
               <p className="text-sm text-gray-600 mt-0.5">
-                Phương thức: <span className="font-medium text-gray-800">{order.paymentMethod === 'banking' ? 'Chuyển khoản' : 'Thanh toán khi nhận (COD)'}</span>
+                Phương thức:{' '}
+                <span className="font-medium text-gray-800">
+                  {order.paymentMethod === 'vnpay'
+                    ? 'Thanh toán trực tuyến (VNPay)'
+                    : order.paymentMethod === 'banking'
+                      ? 'Chuyển khoản'
+                      : 'Thanh toán khi nhận (COD)'}
+                </span>
               </p>
               <div className="flex items-center gap-2 mt-1">
                 <span className="text-sm text-gray-600">Thanh toán:</span>
@@ -151,6 +158,12 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                   Đổi
                 </button>
               </div>
+              {order.paymentDetails?.transactionNo && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Mã GD VNPay: <span className="font-mono font-semibold text-gray-800">{order.paymentDetails.transactionNo}</span>
+                  {order.paymentDetails.bankCode ? ` (${order.paymentDetails.bankCode})` : ''}
+                </p>
+              )}
             </div>
           </div>
 

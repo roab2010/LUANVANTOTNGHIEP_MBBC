@@ -27,3 +27,11 @@ export const updateOrderStatus = (id, data) => {
 export const deleteOrder = (id) => {
   return api.delete(`/orders/${id}`);
 };
+
+export const createVnpayPaymentUrl = (data) => {
+  return api.post('/payments/vnpay/create-url', data);
+};
+
+export const verifyVnpayReturn = (params) => {
+  return api.get('/payments/vnpay/return', { params });
+};

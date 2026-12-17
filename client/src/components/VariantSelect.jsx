@@ -125,7 +125,7 @@ const VariantSelect = ({
   if (!variants || variants.length === 0) {
     return (
       <div className="h-11 px-3 bg-gray-50 border border-gray-200 rounded-xl flex items-center text-xs text-gray-400">
-        Không có biến thể
+        Không có mẫu (Size/Màu)
       </div>
     );
   }
@@ -167,7 +167,7 @@ const VariantSelect = ({
             </div>
           </div>
         ) : (
-          <span className="text-xs text-gray-400">Chọn biến thể...</span>
+          <span className="text-xs text-gray-400">Chọn mẫu (Size/Màu)...</span>
         )}
 
         {/* Badge trạng thái tồn kho bên phải */}

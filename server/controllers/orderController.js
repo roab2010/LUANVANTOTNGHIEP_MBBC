@@ -434,7 +434,7 @@ const createOrder = async (req, res) => {
       shippingFee,
       totalAmount: grandTotal,
       paymentMethod: paymentMethod || 'cod',
-      paymentStatus: paymentMethod === 'banking' ? 'paid' : 'unpaid',
+      paymentStatus: 'unpaid',
       status: 'pending',
       notes: notes?.trim() || '',
     });

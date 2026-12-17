@@ -17,14 +17,14 @@ const getAssetPaths = () => {
   const fontRegular = fs.existsSync(internalRegular)
     ? internalRegular
     : fs.existsSync(winRegular)
-    ? winRegular
-    : null;
+      ? winRegular
+      : null;
 
   const fontBold = fs.existsSync(internalBold)
     ? internalBold
     : fs.existsSync(winBold)
-    ? winBold
-    : null;
+      ? winBold
+      : null;
 
   // Logo MBBC thật
   const internalLogo = path.join(serverDir, 'assets', 'logo MBBC.png');
@@ -33,8 +33,8 @@ const getAssetPaths = () => {
   const logoPath = fs.existsSync(internalLogo)
     ? internalLogo
     : fs.existsSync(clientLogo)
-    ? clientLogo
-    : null;
+      ? clientLogo
+      : null;
 
   return { fontRegular, fontBold, logoPath };
 };
@@ -74,6 +74,7 @@ const orderStatusMap = {
 const paymentMethodMap = {
   cod: 'Thanh toán khi nhận hàng (COD)',
   banking: 'Chuyển khoản ngân hàng',
+  vnpay: 'Thanh toán trực tuyến (VNPay)',
 };
 
 const paymentStatusMap = {
@@ -544,7 +545,7 @@ const generateOrderPDF = (order) => {
         .fontSize(8)
         .fillColor('#6b7280')
         .text(
-          'Hotline hỗ trợ: 0901 234 567 • Email: baohainao2016@gmail.com • Website: mbbc.vn',
+          'Hotline hỗ trợ: 0397789902 • Email: baohainao2016@gmail.com • Website: mbbc.vn',
           margin,
           footerY + 24,
           { width: contentWidth, align: 'center' }

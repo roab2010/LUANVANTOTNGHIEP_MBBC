@@ -1194,7 +1194,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
             <div className="flex items-center justify-between pb-2 border-b border-neutral-200">
               <div>
                 <h4 className="text-xs font-black tracking-widest text-neutral-900 uppercase">
-                  BIẾN THỂ & TỒN KHO THEO SIZE / MÀU
+                  MẪU & TỒN KHO THEO SIZE / MÀU
                 </h4>
                 <p className="text-[11px] text-neutral-500 mt-0.5">
                   Chọn màu sắc và size để hệ thống tự động sinh bảng tồn kho chi tiết
@@ -1205,7 +1205,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
                 <button
                   type="button"
                   onClick={() => {
-                    if (confirm('Bạn có chắc muốn xóa toàn bộ biến thể và quay về quản lý tồn kho chung?')) {
+                    if (confirm('Bạn có chắc muốn xóa toàn bộ mẫu Size/Màu và quay về quản lý tồn kho chung?')) {
                       setSelectedColors([]);
                       setSelectedSizes([]);
                       setVariantStocks({});
@@ -1214,7 +1214,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
                   }}
                   className="text-[11px] font-bold text-red-600 hover:text-red-800 hover:underline"
                 >
-                  Xóa tất cả biến thể
+                  Xóa tất cả mẫu
                 </button>
               )}
             </div>
@@ -1561,7 +1561,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
               <div className="text-center py-4 bg-white border border-dashed border-gray-300 rounded-lg">
                 <p className="text-xs text-gray-500">
                   {selectedColors.length === 0 && selectedSizes.length === 0
-                    ? 'Chưa thiết lập biến thể. Bấm chọn màu sắc và size ở trên để kích hoạt quản lý kho theo Size / Màu.'
+                    ? 'Chưa thiết lập mẫu Size/Màu. Bấm chọn màu sắc và size ở trên để kích hoạt quản lý kho theo Size / Màu.'
                     : selectedColors.length === 0
                     ? 'Bạn đã chọn Size, vui lòng chọn thêm Màu sắc để hiển thị bảng nhập tồn kho.'
                     : 'Bạn đã chọn Màu sắc, vui lòng chọn thêm Size để hiển thị bảng nhập tồn kho.'}
@@ -1576,7 +1576,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1.5 flex items-center justify-between">
                   <span>Tổng tồn kho</span>
-                  <span className="text-xs text-teal-600 font-semibold">Khóa (tính từ biến thể)</span>
+                  <span className="text-xs text-teal-600 font-semibold">Khóa (tính từ mẫu Size/Màu)</span>
                 </label>
                 <div className="w-full h-10 px-3.5 bg-gray-100 border border-gray-200 rounded-lg text-sm font-bold text-gray-700 flex items-center justify-between">
                   <span>{totalVariantStock}</span>
@@ -1974,7 +1974,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
                         <span className="truncate">Tất cả {selectedColors.length} màu</span>
                       </div>
                       <span className={`text-[10px] ${quickApplyScope === 'all' ? 'text-gray-300' : 'text-gray-400'}`}>
-                        Tổng {selectedColors.length * selectedSizes.length} biến thể
+                        Tổng {selectedColors.length * selectedSizes.length} mẫu
                       </span>
                     </button>
                   </div>
@@ -2060,7 +2060,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
                   Sẽ gán tồn kho <strong>{quickApplyStock || '0'} {formData.unit || 'cái'}</strong> cho{' '}
                   <strong>
                     {quickApplyScope === 'all'
-                      ? `${selectedColors.length * selectedSizes.length} biến thể (${selectedColors.length} màu × ${selectedSizes.length} size)`
+                      ? `${selectedColors.length * selectedSizes.length} mẫu (${selectedColors.length} màu × ${selectedSizes.length} size)`
                       : `${selectedSizes.length} size của Màu ${quickApplyTargetColor}`}
                   </strong>.
                 </p>

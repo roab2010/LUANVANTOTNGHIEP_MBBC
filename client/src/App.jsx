@@ -25,6 +25,7 @@ import ProductDetailPage from './pages/customer/ProductDetailPage';
 import CategoryPage from './pages/customer/CategoryPage';
 import PromotionsCenterPage from './pages/customer/PromotionsCenterPage';
 import MyVouchersPage from './pages/customer/MyVouchersPage';
+import VnpayReturnPage from './pages/customer/VnpayReturnPage';
 
 function App() {
   return (
@@ -45,6 +46,7 @@ function App() {
             <Route path="/category" element={<CategoryPage />} />
             <Route path="/shop" element={<CategoryPage />} />
             <Route path="/promotions" element={<PromotionsCenterPage />} />
+            <Route path="/payment/vnpay-return" element={<VnpayReturnPage />} />
             <Route
               path="/my-vouchers"
               element={

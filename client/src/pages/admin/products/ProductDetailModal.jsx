@@ -318,9 +318,9 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-bold text-gray-900 tracking-tight flex items-center gap-2">
-                  <span>Biến thể sản phẩm (Size & Màu sắc)</span>
+                  <span>Mẫu sản phẩm (Size & Màu sắc)</span>
                   <span className="text-xs font-semibold px-2 py-0.5 bg-teal-50 text-teal-700 rounded-full border border-teal-200">
-                    {product.variants.length} biến thể
+                    {product.variants.length} mẫu
                   </span>
                 </h4>
                 <div className="flex items-center gap-3">
@@ -336,7 +336,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                       }}
                       className="text-xs text-primary-600 hover:text-primary-800 font-semibold hover:underline"
                     >
-                      Sửa biến thể
+                      Sửa mẫu (Size/Màu)
                     </button>
                   )}
                 </div>
@@ -395,7 +395,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                 </div>
                 <div>
                   <h5 className="text-xs font-bold text-gray-900 uppercase tracking-wide">
-                    Sản phẩm chưa cấu hình biến thể (Size & Màu sắc)
+                    Sản phẩm chưa cấu hình mẫu (Size & Màu sắc)
                   </h5>
                   <p className="text-xs text-gray-600 mt-0.5">
                     Sản phẩm đang dùng tồn kho chung là <strong className="text-gray-900">{product.stock} {product.unit || 'cái'}</strong>. Bấm nút bên cạnh để thêm các Size (S, M, L...) và Màu sắc.
@@ -477,7 +477,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                       <tr>
                         <th className="px-4 py-3 whitespace-nowrap">Thời gian</th>
                         <th className="px-4 py-3 whitespace-nowrap">Loại giao dịch</th>
-                        <th className="px-4 py-3 whitespace-nowrap">Biến thể</th>
+                        <th className="px-4 py-3 whitespace-nowrap">Mẫu (Size/Màu)</th>
                         <th className="px-4 py-3 text-right whitespace-nowrap">Số lượng</th>
                         <th className="px-4 py-3 text-right whitespace-nowrap">Tồn sau GD</th>
                         <th className="px-4 py-3 whitespace-nowrap">Nhà cung cấp / Lý do</th>

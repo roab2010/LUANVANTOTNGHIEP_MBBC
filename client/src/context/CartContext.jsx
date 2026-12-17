@@ -39,6 +39,7 @@ export const CartProvider = ({ children }) => {
   const [isMyReturnsOpen, setIsMyReturnsOpen] = useState(false);
   const [isReturnRequestModalOpen, setIsReturnRequestModalOpen] = useState(false);
   const [selectedReturnOrder, setSelectedReturnOrder] = useState(null);
+  const [activeFooterModal, setActiveFooterModal] = useState(null); // 'size' | 'returnPolicy' | 'contact' | null
   const [toastMessage, setToastMessage] = useState(null);
 
   // Lưu giỏ hàng vào localStorage mỗi khi thay đổi
@@ -222,6 +223,8 @@ export const CartProvider = ({ children }) => {
       setSelectedReturnOrder(null);
       setIsReturnRequestModalOpen(false);
     },
+    activeFooterModal,
+    setActiveFooterModal,
     toastMessage,
     showToast,
   };

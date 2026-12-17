@@ -333,7 +333,7 @@ const ReviewDetailModal = ({
                   {(review.variant?.size || review.variant?.color) && (
                     <div className="flex items-center gap-2 text-xs text-neutral-600 bg-neutral-50 p-2.5 rounded">
                       <span className="font-bold uppercase text-[10px] text-neutral-400">
-                        Biến thể đã mua:
+                        Mẫu đã mua:
                       </span>
                       {review.variant.size && (
                         <span className="font-bold bg-white px-2 py-0.5 border border-neutral-200 rounded text-[11px]">

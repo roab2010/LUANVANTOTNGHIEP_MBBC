@@ -11,15 +11,24 @@ const TearOffCoupon = ({
   isLoggedIn = false,
   onSave,
   onUseNow,
+  onShopNow,
   onRequireLogin,
 }) => {
-  const [isGot, setIsGot] = useState(false);
+  const isVoucher = promotion.type === 'voucher';
+  const [isGot, setIsGot] = useState(isVoucher ? Boolean(promotion?.isSaved) : false);
   const [isCopied, setIsCopied] = useState(false);
   const [noticeOn, setNoticeOn] = useState(false);
   const [timeLeftStr, setTimeLeftStr] = useState('00:00:00');
   const [isExpired, setIsExpired] = useState(false);
   const copyBtnRef = useRef(null);
   const noticeTimerRef = useRef(null);
+
+  // Nếu voucher đã được lưu vào ví trước đó -> luôn giữ nguyên trạng thái đã xé phiếu
+  useEffect(() => {
+    if (isVoucher && promotion?.isSaved) {
+      setIsGot(true);
+    }
+  }, [isVoucher, promotion?.isSaved]);
 
   // Đếm ngược thời gian hết hạn theo giây
   useEffect(() => {
@@ -98,7 +107,6 @@ const TearOffCoupon = ({
   };
 
   const isUsable = promotion.computedStatus === 'active' && !isExpired;
-  const isVoucher = promotion.type === 'voucher';
 
   // CSS custom properties cho voucher (Đỏ/Hồng) vs Tự động (Xanh dương)
   const themeVars = isVoucher
@@ -191,6 +199,12 @@ const TearOffCoupon = ({
         .u298.is-got .u298-mn {
           border-right: 2px dashed rgba(255,255,255,0.75);
         }
+        .u298-mn.is-auto {
+          border-radius: 18px;
+          -webkit-mask: none;
+          mask: none;
+          padding: 16px 18px;
+        }
         .u298-mn small {
           font-size: 10px;
           font-weight: 800;
@@ -265,9 +279,9 @@ const TearOffCoupon = ({
         .u298-cr code {
           flex: 1;
           font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          font-size: 15px;
+          font-size: 13.5px;
           font-weight: 900;
-          letter-spacing: .08em;
+          letter-spacing: .04em;
           color: #ffffff;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -466,13 +480,13 @@ const TearOffCoupon = ({
         </b>
       </div>
 
-      {/* VÉ GIẢM GIÁ (ĐƯỢC CẤU THÀNH TỪ THÂN TRÁI VÀ CUỐNG PHẢI) */}
+      {/* VÉ GIẢM GIÁ (VOUCHER CÓ CUỐNG XÉ | TỰ ĐỘNG HIỂN THỊ THẺ THÔNG BÁO GỌN SẠCH) */}
       <div className="u298-tk">
         {/* PHẦN MẶT BÊN TRÁI CỦA VÉ */}
-        <div className="u298-mn">
+        <div className={`u298-mn ${!isVoucher ? 'is-auto' : ''}`}>
           <div>
             <small>
-              <span>{isVoucher ? 'Voucher' : 'Tự động'}</span>
+              <span>{isVoucher ? 'Voucher' : '⚡ Tự động áp dụng'}</span>
               <span>•</span>
               <span>{promotion.scope === 'product' ? 'Theo sản phẩm' : 'Toàn đơn'}</span>
             </small>
@@ -494,68 +508,79 @@ const TearOffCoupon = ({
             </p>
           </div>
 
-          <div style={{ fontSize: '10px', opacity: 0.9, fontWeight: 700 }}>
-            {promotion.minOrderValue > 0
-              ? `Đơn từ ${formatCurrency(promotion.minOrderValue)}`
-              : 'Mọi giá trị đơn'}
+          <div style={{ fontSize: '10px', opacity: 0.92, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <span>
+              {promotion.minOrderValue > 0
+                ? `Đơn từ ${formatCurrency(promotion.minOrderValue)}`
+                : 'Mọi giá trị đơn'}
+            </span>
+            {!isVoucher && (
+              <span style={{ padding: '3px 8px', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', fontSize: '9px', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                Tự trừ khi thanh toán
+              </span>
+            )}
           </div>
 
-          {/* MẶT BÊN TRÁI ĐƯỢC HÉ LỘ SAU KHI XÉ CUỐNG VÉ */}
-          <div className="u298-cd" aria-hidden={!isGot}>
-            <small>Mã ưu đãi của bạn</small>
-            <div className="u298-cr">
-              <code>{promotion.code || 'TỰ ĐỘNG ÁP DỤNG'}</code>
-              {promotion.code && (
-                <button
-                  ref={copyBtnRef}
-                  type="button"
-                  onClick={handleCopy}
-                  tabIndex={isGot ? 0 : -1}
-                  className={`u298-cp ${isCopied ? 'is-copied' : ''}`}
-                  aria-label="Sao chép mã giảm giá"
-                >
-                  {isCopied ? (
-                    <>
-                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M2.5 6.5l2.3 2.3L9.5 3.8" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      <span>ĐÃ CHÉP</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5" />
-                        <path d="M2 8V2.8C2 2.4 2.4 2 2.8 2H8" strokeLinecap="round" />
-                      </svg>
-                      <span>SAO CHÉP</span>
-                    </>
-                  )}
-                </button>
-              )}
+          {/* MẶT BÊN TRÁI ĐƯỢC HÉ LỘ SAU KHI XÉ CUỐNG VÉ (CHỈ DÀNH CHO VOUCHER) */}
+          {isVoucher && (
+            <div className="u298-cd" aria-hidden={!isGot}>
+              <small>Mã ưu đãi của bạn</small>
+              <div className="u298-cr">
+                <code>{promotion.code}</code>
+                {promotion.code && (
+                  <button
+                    ref={copyBtnRef}
+                    type="button"
+                    onClick={handleCopy}
+                    tabIndex={isGot ? 0 : -1}
+                    className={`u298-cp ${isCopied ? 'is-copied' : ''}`}
+                    aria-label="Sao chép mã giảm giá"
+                  >
+                    {isCopied ? (
+                      <>
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M2.5 6.5l2.3 2.3L9.5 3.8" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>ĐÃ CHÉP</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5">
+                          <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5" />
+                          <path d="M2 8V2.8C2 2.4 2.4 2 2.8 2H8" strokeLinecap="round" />
+                        </svg>
+                        <span>SAO CHÉP</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+              <p style={{ margin: '6px 0 0', fontSize: '10px', opacity: 0.9, fontWeight: 700 }}>
+                {isPercentage ? `Giảm ${promotion.discountValue}%` : formatCurrency(promotion.discountValue)}
+                {promotion.minOrderValue > 0 ? ` · Đơn từ ${formatCurrency(promotion.minOrderValue)}` : ''}
+              </p>
             </div>
-            <p style={{ margin: '6px 0 0', fontSize: '10px', opacity: 0.9, fontWeight: 700 }}>
-              {isPercentage ? `Giảm ${promotion.discountValue}%` : formatCurrency(promotion.discountValue)}
-              {promotion.minOrderValue > 0 ? ` · Đơn từ ${formatCurrency(promotion.minOrderValue)}` : ''}
-            </p>
-          </div>
+          )}
         </div>
 
-        {/* PHẦN CUỐNG VÉ BÊN PHẢI (NGHIÊNG VÀ XÉ VĂNG RA KHI BẤM) */}
-        <div className="u298-st">
-          <button
-            type="button"
-            disabled={!isUsable}
-            onClick={handleGetStub}
-            className="u298-gt"
-            aria-label="Xé lấy mã ưu đãi"
-          >
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M10 3v10M5.5 9l4.5 4.5L14.5 9M4 16.5h12" />
-            </svg>
-            <span>LẤY MÃ</span>
-            <small>XÉ TẠI ĐÂY</small>
-          </button>
-        </div>
+        {/* PHẦN CUỐNG VÉ BÊN PHẢI (CHỈ HIỆN VỚI MÃ VOUCHER) */}
+        {isVoucher && (
+          <div className="u298-st">
+            <button
+              type="button"
+              disabled={!isUsable}
+              onClick={handleGetStub}
+              className="u298-gt"
+              aria-label="Xé lấy mã ưu đãi"
+            >
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 3v10M5.5 9l4.5 4.5L14.5 9M4 16.5h12" />
+              </svg>
+              <span>LẤY MÃ</span>
+              <small>XÉ TẠI ĐÂY</small>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* CHI TIẾT ĐIỀU KIỆN & NÚT HÀNH ĐỘNG DƯỚI ĐÁY CARD */}
@@ -588,13 +613,24 @@ const TearOffCoupon = ({
         </div>
 
         <div className="u298-actions">
-          {promotion.isSaved ? (
+          {!isVoucher ? (
+            <span style={{ color: '#2563EB', fontWeight: 800 }}>⚡ Tự động áp dụng</span>
+          ) : promotion.isSaved ? (
             <span style={{ color: '#059669', fontWeight: 800 }}>✓ Đã lưu vào ví</span>
           ) : promotion.allowSaving ? (
             <span style={{ color: '#6B7280', fontWeight: 600 }}>• Có thể lưu mã</span>
           ) : <span />}
 
-          {onUseNow && isUsable && (
+          {isUsable && (!isVoucher && onShopNow ? (
+            <button
+              type="button"
+              onClick={() => onShopNow(promotion)}
+              className="u298-use-btn"
+              style={{ color: '#2563EB' }}
+            >
+              Mua sắm ngay &rarr;
+            </button>
+          ) : onUseNow ? (
             <button
               type="button"
               onClick={() => onUseNow(promotion)}
@@ -602,7 +638,7 @@ const TearOffCoupon = ({
             >
               Sử dụng ngay &rarr;
             </button>
-          )}
+          ) : null)}
         </div>
       </div>
 
