@@ -687,28 +687,39 @@ const ProductDetailPage = () => {
 
       {/* MAIN CONTAINER */}
       <main className="pt-24 sm:pt-28 pb-20 flex-1 max-w-7xl mx-auto px-4 sm:px-8 w-full">
-        {/* TYPOGRAPHIC BREADCRUMB (NO SVG OVERFLOW) */}
-        <nav aria-label="Breadcrumb" className="py-4 mb-4 sm:mb-8 flex items-center text-[10px] tracking-[0.22em] font-semibold uppercase text-neutral-400 overflow-x-auto whitespace-nowrap">
-          <Link to="/" className="hover:text-black transition-colors shrink-0">
-            TRANG CHỦ
-          </Link>
-          <span className="mx-2.5 text-neutral-300 shrink-0">/</span>
-          {product.category && (
-            <>
-              <button
-                type="button"
-                onClick={() => navigate(`/?category=${encodeURIComponent(product.category)}`)}
-                className="hover:text-black transition-colors uppercase shrink-0"
-              >
-                {product.category}
-              </button>
-              <span className="mx-2.5 text-neutral-300 shrink-0">/</span>
-            </>
-          )}
-          <span className="text-neutral-900 font-bold truncate max-w-[200px] sm:max-w-md">
-            {product.name}
-          </span>
-        </nav>
+        {/* BACK BUTTON + TYPOGRAPHIC BREADCRUMB */}
+        <div className="py-4 mb-4 sm:mb-8 flex flex-wrap items-center justify-between gap-3">
+          <nav aria-label="Breadcrumb" className="flex items-center text-[10px] tracking-[0.22em] font-semibold uppercase text-neutral-400 overflow-x-auto whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}
+              className="inline-flex items-center gap-1.5 text-neutral-700 hover:text-black transition-colors shrink-0 mr-3 pr-3 border-r border-neutral-300 font-bold cursor-pointer"
+              aria-label="Quay lại trang trước"
+            >
+              <ChevronLeftIcon className="w-3.5 h-3.5" />
+              <span>QUAY LẠI</span>
+            </button>
+            <Link to="/" className="hover:text-black transition-colors shrink-0">
+              TRANG CHỦ
+            </Link>
+            <span className="mx-2.5 text-neutral-300 shrink-0">/</span>
+            {product.category && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigate(`/?category=${encodeURIComponent(product.category)}`)}
+                  className="hover:text-black transition-colors uppercase shrink-0"
+                >
+                  {product.category}
+                </button>
+                <span className="mx-2.5 text-neutral-300 shrink-0">/</span>
+              </>
+            )}
+            <span className="text-neutral-900 font-bold truncate max-w-[200px] sm:max-w-md">
+              {product.name}
+            </span>
+          </nav>
+        </div>
 
         {/* 2-COLUMN EDITORIAL SHOWCASE */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16 items-start">

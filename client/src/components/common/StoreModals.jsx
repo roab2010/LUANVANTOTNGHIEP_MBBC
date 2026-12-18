@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useCart, getItemStock } from '../../context/CartContext';
 import { createOrder, createVnpayPaymentUrl } from '../../services/orderApi';
@@ -969,6 +970,20 @@ const StoreModals = ({ onOrderCompleted }) => {
 
             {/* Form thông tin giao hàng GHN */}
             <form onSubmit={handleCheckoutSubmit} className="space-y-3.5">
+              {!user && (
+                <div className="p-3 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    Bạn đang mua ở chế độ <strong>Khách (chưa đăng nhập)</strong> — đơn hàng sẽ không lưu vào mục <em>Đơn hàng của tôi</em>.
+                  </span>
+                  <Link
+                    to="/login"
+                    onClick={() => setIsCheckoutOpen(false)}
+                    className="font-bold uppercase tracking-wider underline text-black hover:text-[#b91c1c] shrink-0"
+                  >
+                    Đăng nhập ngay
+                  </Link>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                   Họ và tên người nhận <span className="text-red-500">*</span>

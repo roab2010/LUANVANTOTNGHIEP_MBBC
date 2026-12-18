@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { verifyVnpayReturn, createVnpayPaymentUrl } from '../../services/orderApi';
 import { useCart } from '../../context/CartContext';
+import { useAuth } from '../../context/AuthContext';
 import StoreHeader from '../../components/common/StoreHeader';
 import StoreModals from '../../components/common/StoreModals';
 
@@ -19,6 +20,7 @@ const VnpayReturnPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { setIsMyOrdersOpen, showToast } = useCart();
+  const { isAuthenticated } = useAuth();
 
   const [status, setStatus] = useState('loading'); // 'loading' | 'success' | 'failed'
   const [message, setMessage] = useState('Đang xác thực kết quả giao dịch VNPay...');
@@ -153,14 +155,30 @@ const VnpayReturnPage = () => {
                 </div>
               )}
 
+              {!isAuthenticated && (
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2">
+                  Lưu ý: Bạn đặt đơn này khi chưa đăng nhập nên đơn không nằm trong mục <strong>Đơn hàng của tôi</strong>. Hãy giữ lại mã đơn <strong>{order?.orderCode}</strong> để đối chiếu khi nhận hàng.
+                </p>
+              )}
+
               <div className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setIsMyOrdersOpen(true)}
-                  className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
-                >
-                  ĐƠN HÀNG CỦA TÔI
-                </button>
+                {isAuthenticated ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsMyOrdersOpen(true)}
+                    className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                  >
+                    ĐƠN HÀNG CỦA TÔI
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/login')}
+                    className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                  >
+                    ĐĂNG NHẬP TÀI KHOẢN
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => navigate('/')}
@@ -220,13 +238,23 @@ const VnpayReturnPage = () => {
                   </button>
                 )}
                 <div className="flex flex-col sm:flex-row gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsMyOrdersOpen(true)}
-                    className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
-                  >
-                    ĐƠN HÀNG CỦA TÔI
-                  </button>
+                  {isAuthenticated ? (
+                    <button
+                      type="button"
+                      onClick={() => setIsMyOrdersOpen(true)}
+                      className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                    >
+                      ĐƠN HÀNG CỦA TÔI
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/login')}
+                      className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-[11px] font-bold uppercase tracking-[0.16em] transition-colors cursor-pointer"
+                    >
+                      ĐĂNG NHẬP TÀI KHOẢN
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => navigate('/')}

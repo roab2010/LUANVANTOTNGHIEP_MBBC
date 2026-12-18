@@ -149,14 +149,16 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                 <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                   {paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}
                 </span>
-                <button
-                  type="button"
-                  onClick={handlePaymentToggle}
-                  disabled={loading}
-                  className="text-xs text-primary-600 underline hover:text-primary-800 ml-1"
-                >
-                  Đổi
-                </button>
+                {order.paymentMethod !== 'vnpay' && (
+                  <button
+                    type="button"
+                    onClick={handlePaymentToggle}
+                    disabled={loading}
+                    className="text-xs text-primary-600 underline hover:text-primary-800 ml-1"
+                  >
+                    Đổi
+                  </button>
+                )}
               </div>
               {order.paymentDetails?.transactionNo && (
                 <p className="text-xs text-gray-500 mt-1">
