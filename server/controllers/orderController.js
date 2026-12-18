@@ -7,6 +7,7 @@ const PromotionUsage = require('../models/PromotionUsage');
 const ghnService = require('../services/ghnService');
 const { logActivity } = require('../services/activityLogService');
 const { sendOrderConfirmationEmail } = require('../services/emailService');
+const { notifyCustomerRefundPending } = require('./orderRefundController');
 const { generateOrderPDF } = require('../services/pdfService');
 const { evaluateBestPromotion } = require('../services/promotionEngine');
 
@@ -31,7 +32,7 @@ const getOrders = async (req, res) => {
       filter.status = status;
     }
 
-    if (paymentStatus && ['unpaid', 'paid'].includes(paymentStatus)) {
+    if (paymentStatus && ['unpaid', 'paid', 'refund_pending', 'refunded'].includes(paymentStatus)) {
       filter.paymentStatus = paymentStatus;
     }
 
@@ -39,19 +40,21 @@ const getOrders = async (req, res) => {
     const limitNum = parseInt(limit) || 10;
     const skip = (pageNum - 1) * limitNum;
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, refundPendingCount] = await Promise.all([
       Order.find(filter)
         .populate('items.product', 'name image images')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum),
       Order.countDocuments(filter),
+      Order.countDocuments({ paymentStatus: 'refund_pending' }),
     ]);
 
     res.json({
       success: true,
       data: {
         orders,
+        refundPendingCount,
         pagination: {
           page: pageNum,
           limit: limitNum,
@@ -497,9 +500,9 @@ const createOrder = async (req, res) => {
 // ============================================
 const updateOrderStatus = async (req, res) => {
   try {
-    const { status, paymentStatus } = req.body;
+    const { status, paymentStatus, cancelReason } = req.body;
 
-    const order = await Order.findById(req.params.id);
+    const order = await Order.findById(req.params.id).populate('items.product', 'name image images');
     if (!order) {
       return res.status(404).json({
         success: false,
@@ -510,11 +513,37 @@ const updateOrderStatus = async (req, res) => {
     const oldStatus = order.status;
     const oldPaymentStatus = order.paymentStatus;
 
+    // Ràng buộc nghiệp vụ hoàn tiền
+    if (oldStatus === 'cancelled' && status && status !== 'cancelled' && oldPaymentStatus === 'refunded') {
+      return res.status(400).json({
+        success: false,
+        message: 'Đơn hàng đã hoàn tiền cho khách, không thể khôi phục trạng thái',
+      });
+    }
+
+    if (oldPaymentStatus === 'refunded' && paymentStatus && paymentStatus !== 'refunded') {
+      return res.status(400).json({
+        success: false,
+        message: 'Đơn hàng đã hoàn tiền, không thể thay đổi trạng thái thanh toán',
+      });
+    }
+
+    if (paymentStatus === 'refunded' && oldPaymentStatus !== 'refunded') {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng dùng chức năng "Xác nhận đã hoàn tiền" kèm mã giao dịch chuyển khoản',
+      });
+    }
+
+    let shouldSendRefundPendingEmail = false;
+    const trimmedCancelReason = String(cancelReason || '').trim().slice(0, 500);
+
     // Nếu đơn hàng bị hủy -> hoàn lại số lượng tồn kho cho các sản phẩm
     if (status === 'cancelled' && oldStatus !== 'cancelled') {
       for (const item of order.items) {
         if (item.product) {
-          const product = await Product.findById(item.product);
+          const prodId = item.product._id || item.product;
+          const product = await Product.findById(prodId);
           if (product) {
             const hasVariants = product.variants && product.variants.length > 0;
             if (hasVariants && item.size && item.color) {
@@ -548,13 +577,45 @@ const updateOrderStatus = async (req, res) => {
       } catch (usageErr) {
         console.error('Lỗi hoàn lượt sử dụng voucher khi hủy đơn:', usageErr);
       }
+
+      // Nếu đơn đã thanh toán trước -> tự động chuyển sang "Chờ hoàn tiền"
+      if (oldPaymentStatus === 'paid') {
+        const existingRefund = order.refundDetails?.toObject?.() || order.refundDetails || {};
+        order.paymentStatus = 'refund_pending';
+        order.refundDetails = {
+          ...existingRefund,
+          amount: order.totalAmount || 0,
+          reason: trimmedCancelReason || existingRefund.reason || 'Đơn hàng đã hủy sau khi thanh toán',
+          requestedAt: existingRefund.requestedAt || new Date(),
+        };
+        shouldSendRefundPendingEmail = true;
+      }
+    }
+
+    // Hỗ trợ chuyển các đơn đã hủy trước đó nhưng vẫn còn paymentStatus='paid' sang 'refund_pending'
+    if (
+      oldStatus === 'cancelled' &&
+      (!status || status === 'cancelled') &&
+      oldPaymentStatus === 'paid' &&
+      paymentStatus === 'refund_pending'
+    ) {
+      const existingRefund = order.refundDetails?.toObject?.() || order.refundDetails || {};
+      order.paymentStatus = 'refund_pending';
+      order.refundDetails = {
+        ...existingRefund,
+        amount: order.totalAmount || 0,
+        reason: trimmedCancelReason || existingRefund.reason || 'Đơn hàng đã hủy sau khi thanh toán',
+        requestedAt: existingRefund.requestedAt || new Date(),
+      };
+      shouldSendRefundPendingEmail = true;
     }
 
     // Nếu đơn hàng từ cancelled được phục hồi sang trạng thái khác -> trừ lại stock
     if (oldStatus === 'cancelled' && status && status !== 'cancelled') {
       for (const item of order.items) {
         if (item.product) {
-          const product = await Product.findById(item.product);
+          const prodId = item.product._id || item.product;
+          const product = await Product.findById(prodId);
           if (product) {
             const hasVariants = product.variants && product.variants.length > 0;
             if (hasVariants && item.size && item.color) {
@@ -586,6 +647,11 @@ const updateOrderStatus = async (req, res) => {
       } catch (usageErr) {
         console.error('Lỗi trừ lại lượt voucher khi phục hồi đơn:', usageErr);
       }
+
+      // Nếu đơn đang chờ hoàn tiền nhưng được phục hồi (chưa hoàn) -> trả về đã thanh toán
+      if (oldPaymentStatus === 'refund_pending') {
+        order.paymentStatus = 'paid';
+      }
     }
 
     if (status) {
@@ -596,7 +662,13 @@ const updateOrderStatus = async (req, res) => {
       }
     }
 
-    if (paymentStatus) {
+    // Chỉ áp dụng paymentStatus từ request nếu không xung đột với chuyển đổi tự động paid -> refund_pending
+    if (
+      paymentStatus &&
+      ['unpaid', 'paid'].includes(paymentStatus) &&
+      !(status === 'cancelled' && oldPaymentStatus === 'paid') &&
+      oldPaymentStatus !== 'refund_pending'
+    ) {
       order.paymentStatus = paymentStatus;
     }
 
@@ -611,7 +683,7 @@ const updateOrderStatus = async (req, res) => {
         newValue: order.status,
       });
     }
-    if (paymentStatus && paymentStatus !== oldPaymentStatus) {
+    if (order.paymentStatus !== oldPaymentStatus) {
       orderChanges.push({
         field: 'paymentStatus',
         fieldNameVi: 'Trạng thái thanh toán',
@@ -627,15 +699,23 @@ const updateOrderStatus = async (req, res) => {
       targetType: 'Order',
       targetId: order._id,
       targetName: order.orderCode,
-      description: `Cập nhật đơn hàng "${order.orderCode}": Trạng thái [${oldStatus} → ${order.status}], Thanh toán [${oldPaymentStatus} → ${order.paymentStatus}]`,
+      description: `Cập nhật đơn hàng "${order.orderCode}": Trạng thái [${oldStatus} → ${order.status}], Thanh toán [${oldPaymentStatus} → ${order.paymentStatus}]${trimmedCancelReason ? ` (Lý do: ${trimmedCancelReason})` : ''}`,
       changes: orderChanges,
     });
 
     res.json({
       success: true,
-      message: 'Cập nhật trạng thái đơn hàng thành công',
+      message:
+        order.paymentStatus === 'refund_pending' && oldPaymentStatus !== 'refund_pending'
+          ? 'Đã hủy đơn hàng và chuyển sang trạng thái Chờ hoàn tiền'
+          : 'Cập nhật trạng thái đơn hàng thành công',
       data: { order },
     });
+
+    // Gửi email yêu cầu khách cung cấp STK nhận hoàn tiền (không block response)
+    if (shouldSendRefundPendingEmail) {
+      await notifyCustomerRefundPending(order);
+    }
   } catch (error) {
     console.error('Lỗi cập nhật trạng thái đơn hàng:', error);
     res.status(500).json({
@@ -663,6 +743,14 @@ const deleteOrder = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Chỉ có thể xóa đơn hàng có trạng thái "Đã hủy"',
+      });
+    }
+
+    // Chặn xóa đơn hàng đang chờ hoàn tiền cho khách
+    if (order.paymentStatus === 'refund_pending') {
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể xóa đơn hàng đang chờ hoàn tiền cho khách hàng',
       });
     }
 

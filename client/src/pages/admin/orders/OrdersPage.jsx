@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getOrders, deleteOrder } from '../../../services/orderApi';
 import OrderDetailModal from './OrderDetailModal';
 import { getVariantColorHex } from '../../../components/VariantSelect';
+import { getPaymentStatusMeta } from '../../../utils/bankHelper';
 
 // ============================================
 // ICONS
@@ -75,6 +76,7 @@ const getStatusBadge = (status) => {
 
 const OrdersPage = () => {
   const [orders, setOrders] = useState([]);
+  const [refundPendingCount, setRefundPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -104,9 +106,10 @@ const OrdersPage = () => {
       if (paymentFilter) params.paymentStatus = paymentFilter;
 
       const response = await getOrders(params);
-      const { orders: data, pagination: pData } = response.data.data;
+      const { orders: data, pagination: pData, refundPendingCount: pendingRefunds = 0 } = response.data.data;
       setOrders(data);
       setPagination(pData);
+      setRefundPendingCount(pendingRefunds);
     } catch (err) {
       const msg = err.response?.data?.message || 'Không thể tải danh sách đơn hàng';
       setError(msg);
@@ -155,6 +158,31 @@ const OrdersPage = () => {
             {pagination.total > 0 ? `${pagination.total} đơn hàng trong hệ thống` : 'Chưa có đơn hàng nào'}
           </p>
         </div>
+
+        {refundPendingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const nextFilter = paymentFilter === 'refund_pending' ? '' : 'refund_pending';
+              setPaymentFilter(nextFilter);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all ${
+              paymentFilter === 'refund_pending'
+                ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                : 'bg-orange-50 text-orange-800 border-orange-200 hover:bg-orange-100'
+            }`}
+          >
+            <span className="inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-orange-600 text-white text-[11px] font-bold border border-white/30">
+              {refundPendingCount}
+            </span>
+            <span>
+              {paymentFilter === 'refund_pending'
+                ? 'Đang lọc: Chờ hoàn tiền (Bấm để bỏ lọc)'
+                : 'Đơn đã hủy đang chờ hoàn tiền'}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -196,9 +224,11 @@ const OrdersPage = () => {
           }}
           className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
         >
-          <option value="">Thanh toán</option>
+          <option value="">Tất cả thanh toán</option>
           <option value="paid">Đã thanh toán</option>
           <option value="unpaid">Chưa thanh toán</option>
+          <option value="refund_pending">Chờ hoàn tiền</option>
+          <option value="refunded">Đã hoàn tiền</option>
         </select>
       </div>
 
@@ -318,9 +348,28 @@ const OrdersPage = () => {
                     </span>
                   </td>
                   <td>
-                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${order.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                      {order.paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}
-                    </span>
+                    {(() => {
+                      const payMeta = getPaymentStatusMeta(order.paymentStatus);
+                      const hasBankInfo = Boolean(order.refundDetails?.bankInfo?.accountNumber);
+                      return (
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${payMeta.tableBadge}`}>
+                            {payMeta.label}
+                          </span>
+                          {order.paymentStatus === 'refund_pending' && (
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                hasBankInfo
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {hasBankInfo ? 'Đã có STK' : 'Chờ khách gửi STK'}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                   <td>
                     {getStatusBadge(order.status)}
@@ -337,7 +386,7 @@ const OrdersPage = () => {
                       >
                         <EyeIcon />
                       </button>
-                      {order.status === 'cancelled' && (
+                      {order.status === 'cancelled' && order.paymentStatus !== 'refund_pending' && (
                         <button
                           onClick={() => setDeleteConfirm(order)}
                           className="p-2 text-gray-400 hover:text-danger-600 hover:bg-danger-50 rounded-lg transition-all"
@@ -385,7 +434,10 @@ const OrdersPage = () => {
         <OrderDetailModal
           order={selectedOrder}
           onClose={() => setSelectedOrder(null)}
-          onStatusUpdated={() => {
+          onStatusUpdated={(updatedOrder) => {
+            if (updatedOrder) {
+              setSelectedOrder(updatedOrder);
+            }
             fetchOrders();
           }}
         />

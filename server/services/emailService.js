@@ -313,9 +313,213 @@ const sendOrderConfirmationEmail = async (toEmail, fullName, orderCode, pdfBuffe
   }
 };
 
+// Helper escape HTML để tránh HTML injection trong email
+const escapeHtml = (str) =>
+  String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const formatVnd = (amount) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount || 0);
+
+// ============================================
+// 3. GỬI EMAIL THÔNG BÁO HỦY ĐƠN & YÊU CẦU STK HOÀN TIỀN
+// ============================================
+const sendOrderCancelledRefundPendingEmail = async ({
+  toEmail,
+  fullName,
+  orderCode,
+  refundAmount,
+  cancelReason = '',
+}) => {
+  try {
+    if (!process.env.SMTP_PASS) {
+      console.warn(`[EMAIL] Chưa cấu hình SMTP_PASS. Bỏ qua gửi email yêu cầu STK hoàn tiền tới: ${toEmail}`);
+      return { success: false, error: 'Chưa cấu hình SMTP_PASS' };
+    }
+
+    const logoHtml = `<img src="${MBBC_LOGO_URL}" alt="MBBC Logo" width="135" style="width: 135px; max-width: 100%; height: auto; display: block; margin: 0 auto;" />`;
+    const safeName = escapeHtml(fullName || 'Quý khách');
+    const safeCode = escapeHtml(orderCode);
+    const safeReason = escapeHtml(cancelReason);
+    const formattedAmount = formatVnd(refundAmount);
+
+    const mailOptions = {
+      from: getFromAddress(),
+      to: toEmail,
+      subject: `[MBBC] Đơn hàng #${orderCode} đã hủy — Vui lòng cung cấp STK nhận hoàn tiền`,
+      text: `Xin chào ${fullName || 'Quý khách'},\n\nĐơn hàng #${orderCode} của bạn đã được hủy.${cancelReason ? `\nLý do: ${cancelReason}` : ''}\nSố tiền cần hoàn lại: ${formattedAmount}.\n\nVui lòng đăng nhập M.B.B.C Store → mục "Đơn hàng của tôi" để nhập thông tin tài khoản ngân hàng nhận tiền hoàn.\n\nTrân trọng,\nĐội ngũ M.B.B.C`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="margin: 0; padding: 24px 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td align="center">
+                <div style="max-width: 520px; width: 100%; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.05);">
+                  <div style="background: #000000; padding: 26px 24px 20px; text-align: center;">
+                    ${logoHtml}
+                    <div style="color: #ffffff; font-size: 13px; font-weight: 800; letter-spacing: 2px; margin-top: 10px; text-transform: uppercase;">
+                      M.B.B.C CLOTHING STORE
+                    </div>
+                  </div>
+                  <div style="padding: 32px 28px 26px; text-align: left;">
+                    <div style="text-align: center; margin-bottom: 18px;">
+                      <span style="display: inline-block; background: #fff7ed; border: 1px solid #fed7aa; color: #c2410c; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">
+                        CHỜ HOÀN TIỀN
+                      </span>
+                    </div>
+                    <h2 style="color: #111827; font-size: 20px; font-weight: 800; margin: 0 0 12px; text-align: center;">
+                      Đơn hàng #${safeCode} đã bị hủy
+                    </h2>
+                    <p style="color: #4b5563; font-size: 14px; line-height: 1.6; margin: 0 0 18px;">
+                      Xin chào <strong style="color: #111827;">${safeName}</strong>,<br>
+                      Đơn hàng <strong>#${safeCode}</strong> của bạn đã được hủy. Vì bạn đã thanh toán trước cho đơn hàng này, M.B.B.C sẽ tiến hành hoàn lại toàn bộ số tiền cho bạn.
+                    </p>
+                    <div style="background: #fff7ed; border: 1px solid #fed7aa; border-radius: 12px; padding: 16px 18px; margin-bottom: 20px;">
+                      <div style="font-size: 13px; color: #9a3412; margin-bottom: 6px;">
+                        Số tiền cần hoàn: <strong style="font-size: 16px; color: #c2410c;">${formattedAmount}</strong>
+                      </div>
+                      ${safeReason ? `<div style="font-size: 13px; color: #7c2d12;">Lý do hủy: <strong>${safeReason}</strong></div>` : ''}
+                    </div>
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; margin-bottom: 18px;">
+                      <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">
+                        Hướng dẫn nhận tiền hoàn:
+                      </div>
+                      <ol style="margin: 0; padding-left: 18px; color: #475569; font-size: 13px; line-height: 1.6;">
+                        <li>Đăng nhập vào website <strong>M.B.B.C Store</strong>.</li>
+                        <li>Mở mục <strong>Đơn hàng của tôi</strong> và chọn đơn <strong>#${safeCode}</strong>.</li>
+                        <li>Bấm <strong>"Nhập tài khoản nhận hoàn tiền"</strong> và điền Ngân hàng, Số tài khoản, Tên chủ tài khoản.</li>
+                      </ol>
+                    </div>
+                    <p style="color: #9ca3af; font-size: 12px; margin: 0; text-align: center;">
+                      Nếu cần hỗ trợ nhanh, bạn có thể phản hồi trực tiếp email này hoặc liên hệ hotline cửa hàng.
+                    </p>
+                  </div>
+                  <div style="background: #fafafa; border-top: 1px solid #f3f4f6; padding: 18px 24px; text-align: center;">
+                    <p style="color: #6b7280; font-size: 12px; font-weight: 600; margin: 0;">M.B.B.C - Made By Bảo Cường</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EMAIL] Đã gửi email yêu cầu STK hoàn tiền đơn ${orderCode} tới: ${toEmail}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error(`[EMAIL] Lỗi gửi email yêu cầu STK hoàn tiền tới ${toEmail}:`, err.message);
+    return { success: false, error: err.message };
+  }
+};
+
+// ============================================
+// 4. GỬI EMAIL XÁC NHẬN ĐÃ HOÀN TIỀN THÀNH CÔNG
+// ============================================
+const sendRefundCompletedEmail = async ({
+  toEmail,
+  fullName,
+  orderCode,
+  refundAmount,
+  bankInfo = {},
+  transactionRef = '',
+  note = '',
+}) => {
+  try {
+    if (!process.env.SMTP_PASS) {
+      console.warn(`[EMAIL] Chưa cấu hình SMTP_PASS. Bỏ qua gửi email xác nhận hoàn tiền tới: ${toEmail}`);
+      return { success: false, error: 'Chưa cấu hình SMTP_PASS' };
+    }
+
+    const logoHtml = `<img src="${MBBC_LOGO_URL}" alt="MBBC Logo" width="135" style="width: 135px; max-width: 100%; height: auto; display: block; margin: 0 auto;" />`;
+    const safeName = escapeHtml(fullName || 'Quý khách');
+    const safeCode = escapeHtml(orderCode);
+    const safeBank = escapeHtml(bankInfo.bankName || '');
+    const safeAccNum = escapeHtml(bankInfo.accountNumber || '');
+    const safeAccHolder = escapeHtml(bankInfo.accountHolder || '');
+    const safeTxnRef = escapeHtml(transactionRef || '');
+    const safeNote = escapeHtml(note || '');
+    const formattedAmount = formatVnd(refundAmount);
+
+    const mailOptions = {
+      from: getFromAddress(),
+      to: toEmail,
+      subject: `[MBBC] Đã hoàn tiền thành công cho đơn hàng #${orderCode}`,
+      text: `Xin chào ${fullName || 'Quý khách'},\n\nM.B.B.C đã hoàn tiền thành công số tiền ${formattedAmount} cho đơn hàng #${orderCode}.\nNgân hàng: ${bankInfo.bankName || '—'}\nSố tài khoản: ${bankInfo.accountNumber || '—'}\nChủ tài khoản: ${bankInfo.accountHolder || '—'}\nMã giao dịch: ${transactionRef || '—'}\n\nVui lòng kiểm tra số dư tài khoản ngân hàng của bạn.\nTrân trọng,\nĐội ngũ M.B.B.C`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="margin: 0; padding: 24px 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td align="center">
+                <div style="max-width: 520px; width: 100%; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.05);">
+                  <div style="background: #000000; padding: 26px 24px 20px; text-align: center;">
+                    ${logoHtml}
+                    <div style="color: #ffffff; font-size: 13px; font-weight: 800; letter-spacing: 2px; margin-top: 10px; text-transform: uppercase;">
+                      M.B.B.C CLOTHING STORE
+                    </div>
+                  </div>
+                  <div style="padding: 32px 28px 26px; text-align: left;">
+                    <div style="text-align: center; margin-bottom: 18px;">
+                      <span style="display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">
+                        ✓ ĐÃ HOÀN TIỀN THÀNH CÔNG
+                      </span>
+                    </div>
+                    <h2 style="color: #111827; font-size: 20px; font-weight: 800; margin: 0 0 12px; text-align: center;">
+                      Hoàn tiền đơn hàng #${safeCode}
+                    </h2>
+                    <p style="color: #4b5563; font-size: 14px; line-height: 1.6; margin: 0 0 18px;">
+                      Xin chào <strong style="color: #111827;">${safeName}</strong>,<br>
+                      Chúng tôi đã chuyển khoản hoàn tiền cho đơn hàng <strong>#${safeCode}</strong>. Chi tiết giao dịch như sau:
+                    </p>
+                    <div style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 12px; padding: 16px 18px; margin-bottom: 20px; font-size: 13px; color: #0c4a6e; line-height: 1.8;">
+                      <div>Số tiền đã hoàn: <strong style="font-size: 16px; color: #0369a1;">${formattedAmount}</strong></div>
+                      <div>Ngân hàng: <strong>${safeBank || '—'}</strong></div>
+                      <div>Số tài khoản: <strong style="font-family: monospace;">${safeAccNum || '—'}</strong></div>
+                      <div>Chủ tài khoản: <strong>${safeAccHolder || '—'}</strong></div>
+                      <div>Mã giao dịch: <strong style="font-family: monospace;">${safeTxnRef || '—'}</strong></div>
+                      ${safeNote ? `<div>Ghi chú: ${safeNote}</div>` : ''}
+                    </div>
+                    <p style="color: #6b7280; font-size: 12px; margin: 0; text-align: center;">
+                      Vui lòng kiểm tra tài khoản ngân hàng của bạn. Xin lỗi vì sự bất tiện và hẹn gặp lại bạn tại M.B.B.C!
+                    </p>
+                  </div>
+                  <div style="background: #fafafa; border-top: 1px solid #f3f4f6; padding: 18px 24px; text-align: center;">
+                    <p style="color: #6b7280; font-size: 12px; font-weight: 600; margin: 0;">M.B.B.C - Made By Bảo Cường</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EMAIL] Đã gửi email xác nhận hoàn tiền đơn ${orderCode} tới: ${toEmail}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error(`[EMAIL] Lỗi gửi email xác nhận hoàn tiền tới ${toEmail}:`, err.message);
+    return { success: false, error: err.message };
+  }
+};
+
 module.exports = {
   transporter,
   verifyConnection,
   sendOtpEmail,
   sendOrderConfirmationEmail,
+  sendOrderCancelledRefundPendingEmail,
+  sendRefundCompletedEmail,
 };

@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { updateOrderStatus } from '../../../services/orderApi';
 import { getVariantColorHex } from '../../../components/VariantSelect';
+import { getPaymentStatusMeta } from '../../../utils/bankHelper';
+import OrderRefundSection from './OrderRefundSection';
 
 // ============================================
 // ICONS
@@ -8,13 +10,6 @@ import { getVariantColorHex } from '../../../components/VariantSelect';
 const CloseIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-  </svg>
-);
-
-const SpinnerIcon = () => (
-  <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
   </svg>
 );
 
@@ -53,22 +48,54 @@ const getStatusBadge = (status) => {
 };
 
 const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
-  const [currentStatus, setCurrentStatus] = useState(order.status);
-  const [paymentStatus, setPaymentStatus] = useState(order.paymentStatus);
+  const [orderData, setOrderData] = useState(order);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showCancelPrompt, setShowCancelPrompt] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
-  const handleUpdateStatus = async (newStatus) => {
+  useEffect(() => {
+    setOrderData(order);
+  }, [order]);
+
+  const currentStatus = orderData.status;
+  const paymentStatus = orderData.paymentStatus;
+  const payMeta = getPaymentStatusMeta(paymentStatus);
+  const isRefunded = paymentStatus === 'refunded';
+
+  const applyOrderUpdate = (updatedOrder) => {
+    if (updatedOrder) {
+      setOrderData(updatedOrder);
+    }
+    onStatusUpdated(updatedOrder);
+  };
+
+  const handleUpdateStatus = async (newStatus, extraPayload = {}) => {
+    // Nếu bấm Hủy đơn cho đơn đã thanh toán -> mở bước xác nhận nhập lý do
+    if (newStatus === 'cancelled' && paymentStatus === 'paid' && !extraPayload.confirmedCancel) {
+      setShowCancelPrompt(true);
+      setError('');
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
-      await updateOrderStatus(order._id, {
+      const payload = {
         status: newStatus,
-        paymentStatus: newStatus === 'delivered' ? 'paid' : paymentStatus,
-      });
-      setCurrentStatus(newStatus);
-      if (newStatus === 'delivered') setPaymentStatus('paid');
-      onStatusUpdated();
+      };
+      if (newStatus === 'delivered') {
+        payload.paymentStatus = 'paid';
+      }
+      if (extraPayload.cancelReason) {
+        payload.cancelReason = extraPayload.cancelReason;
+      }
+
+      const res = await updateOrderStatus(orderData._id, payload);
+      const updated = res.data?.data?.order;
+      setShowCancelPrompt(false);
+      setCancelReason('');
+      applyOrderUpdate(updated || { ...orderData, status: newStatus });
     } catch (err) {
       const msg = err.response?.data?.message || 'Cập nhật trạng thái thất bại';
       setError(msg);
@@ -78,16 +105,17 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
   };
 
   const handlePaymentToggle = async () => {
+    if (paymentStatus === 'refund_pending' || paymentStatus === 'refunded') return;
     const nextPay = paymentStatus === 'paid' ? 'unpaid' : 'paid';
     setLoading(true);
     setError('');
     try {
-      await updateOrderStatus(order._id, {
+      const res = await updateOrderStatus(orderData._id, {
         status: currentStatus,
         paymentStatus: nextPay,
       });
-      setPaymentStatus(nextPay);
-      onStatusUpdated();
+      const updated = res.data?.data?.order;
+      applyOrderUpdate(updated || { ...orderData, paymentStatus: nextPay });
     } catch (err) {
       const msg = err.response?.data?.message || 'Cập nhật thanh toán thất bại';
       setError(msg);
@@ -96,6 +124,11 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
     }
   };
 
+  const itemsSubtotal =
+    orderData.subtotal ||
+    orderData.items?.reduce((s, it) => s + (it.total || it.price * it.quantity), 0) ||
+    0;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/30 animate-fade-in" onClick={() => !loading && onClose()} />
@@ -103,9 +136,14 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
       <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-scale-in">
         {/* Header */}
         <div className="sticky top-0 bg-white z-10 flex items-center justify-between px-6 py-4 border-b border-gray-100">
-          <div className="flex items-center gap-3">
-            <h2 className="text-lg font-bold text-gray-900 tracking-tight">{order.orderCode}</h2>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h2 className="text-lg font-bold text-gray-900 tracking-tight">{orderData.orderCode}</h2>
             {getStatusBadge(currentStatus)}
+            {(paymentStatus === 'refund_pending' || paymentStatus === 'refunded') && (
+              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${payMeta.modalBadge}`}>
+                {payMeta.label}
+              </span>
+            )}
           </div>
           <button
             onClick={onClose}
@@ -127,52 +165,62 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-gray-50 rounded-xl">
             <div>
               <p className="text-xs text-gray-400 font-medium uppercase mb-1">Khách hàng</p>
-              <p className="text-sm font-semibold text-gray-900">{order.customer?.fullName}</p>
-              <p className="text-sm text-gray-600 mt-0.5">SĐT: {order.customer?.phone}</p>
-              <p className="text-sm text-gray-600 mt-0.5">Địa chỉ: {order.customer?.address || '—'}</p>
+              <p className="text-sm font-semibold text-gray-900">{orderData.customer?.fullName}</p>
+              <p className="text-sm text-gray-600 mt-0.5">SĐT: {orderData.customer?.phone}</p>
+              <p className="text-sm text-gray-600 mt-0.5">Địa chỉ: {orderData.customer?.address || '—'}</p>
             </div>
             <div>
               <p className="text-xs text-gray-400 font-medium uppercase mb-1">Thông tin đơn</p>
-              <p className="text-sm text-gray-600">Thời gian: <span className="font-medium text-gray-800">{formatDate(order.createdAt)}</span></p>
+              <p className="text-sm text-gray-600">
+                Thời gian: <span className="font-medium text-gray-800">{formatDate(orderData.createdAt)}</span>
+              </p>
               <p className="text-sm text-gray-600 mt-0.5">
                 Phương thức:{' '}
                 <span className="font-medium text-gray-800">
-                  {order.paymentMethod === 'vnpay'
+                  {orderData.paymentMethod === 'vnpay'
                     ? 'Thanh toán trực tuyến (VNPay)'
-                    : order.paymentMethod === 'banking'
+                    : orderData.paymentMethod === 'banking'
                       ? 'Chuyển khoản'
                       : 'Thanh toán khi nhận (COD)'}
                 </span>
               </p>
               <div className="flex items-center gap-2 mt-1">
                 <span className="text-sm text-gray-600">Thanh toán:</span>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-                  {paymentStatus === 'paid' ? 'Đã thanh toán' : 'Chưa thanh toán'}
+                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${payMeta.modalBadge}`}>
+                  {payMeta.label}
                 </span>
-                {order.paymentMethod !== 'vnpay' && (
-                  <button
-                    type="button"
-                    onClick={handlePaymentToggle}
-                    disabled={loading}
-                    className="text-xs text-primary-600 underline hover:text-primary-800 ml-1"
-                  >
-                    Đổi
-                  </button>
-                )}
+                {orderData.paymentMethod !== 'vnpay' &&
+                  paymentStatus !== 'refund_pending' &&
+                  paymentStatus !== 'refunded' && (
+                    <button
+                      type="button"
+                      onClick={handlePaymentToggle}
+                      disabled={loading}
+                      className="text-xs text-primary-600 underline hover:text-primary-800 ml-1"
+                    >
+                      Đổi
+                    </button>
+                  )}
               </div>
-              {order.paymentDetails?.transactionNo && (
+              {orderData.paymentDetails?.transactionNo && (
                 <p className="text-xs text-gray-500 mt-1">
-                  Mã GD VNPay: <span className="font-mono font-semibold text-gray-800">{order.paymentDetails.transactionNo}</span>
-                  {order.paymentDetails.bankCode ? ` (${order.paymentDetails.bankCode})` : ''}
+                  Mã GD VNPay:{' '}
+                  <span className="font-mono font-semibold text-gray-800">
+                    {orderData.paymentDetails.transactionNo}
+                  </span>
+                  {orderData.paymentDetails.bankCode ? ` (${orderData.paymentDetails.bankCode})` : ''}
                 </p>
               )}
             </div>
           </div>
 
+          {/* Khu vực xử lý hoàn tiền cho đơn đã hủy có thanh toán trước */}
+          <OrderRefundSection order={orderData} onOrderUpdated={applyOrderUpdate} />
+
           {/* Ghi chú */}
-          {order.notes && (
+          {orderData.notes && (
             <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-lg text-sm text-blue-900">
-              <span className="font-semibold">Ghi chú:</span> {order.notes}
+              <span className="font-semibold">Ghi chú:</span> {orderData.notes}
             </div>
           )}
 
@@ -190,7 +238,7 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {order.items?.map((item, idx) => {
+                  {orderData.items?.map((item, idx) => {
                     const itemImg =
                       item.image ||
                       item.product?.image ||
@@ -201,7 +249,6 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                       <tr key={idx} className="hover:bg-gray-50/50 transition-colors">
                         <td className="py-3 px-4 text-gray-900">
                           <div className="flex items-center gap-3">
-                            {/* Ảnh đại diện sản phẩm */}
                             <div className="w-12 h-12 rounded-lg bg-gray-100 border border-gray-200 shrink-0 overflow-hidden flex items-center justify-center">
                               {itemImg ? (
                                 <img
@@ -217,7 +264,6 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                               )}
                             </div>
 
-                            {/* Tên & biến thể */}
                             <div className="min-w-0">
                               <p className="font-semibold text-gray-900 text-sm leading-snug">
                                 {item.name || item.product?.name || 'Sản phẩm'}
@@ -245,32 +291,46 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                         </td>
                         <td className="py-3 px-4 text-right text-gray-600 tabular-nums">{formatPrice(item.price)}</td>
                         <td className="py-3 px-4 text-center font-semibold text-gray-900 tabular-nums">{item.quantity}</td>
-                        <td className="py-3 px-4 text-right font-semibold text-gray-900 tabular-nums">{formatPrice(item.total || item.price * item.quantity)}</td>
+                        <td className="py-3 px-4 text-right font-semibold text-gray-900 tabular-nums">
+                          {formatPrice(item.total || item.price * item.quantity)}
+                        </td>
                       </tr>
                     );
                   })}
                 </tbody>
                 <tfoot>
-                  {order.shippingFee !== undefined && order.shippingFee !== null && order.shippingFee > 0 && (
+                  {(orderData.shippingFee > 0 || orderData.discountAmount > 0) && (
                     <>
                       <tr className="bg-gray-50/60 text-gray-600 text-xs border-t border-gray-200">
-                        <td colSpan={3} className="py-2.5 px-4 text-right font-medium">Tiền hàng:</td>
-                        <td className="py-2.5 px-4 text-right font-medium text-gray-800 tabular-nums">
-                          {formatPrice(order.items?.reduce((s, it) => s + (it.total || it.price * it.quantity), 0))}
+                        <td colSpan={3} className="py-2 px-4 text-right font-medium">Tiền hàng:</td>
+                        <td className="py-2 px-4 text-right font-medium text-gray-800 tabular-nums">
+                          {formatPrice(itemsSubtotal)}
                         </td>
                       </tr>
-                      <tr className="bg-gray-50/60 text-gray-600 text-xs border-b border-gray-200">
-                        <td colSpan={3} className="py-2.5 px-4 text-right font-medium">Phí vận chuyển (GHN):</td>
-                        <td className="py-2.5 px-4 text-right font-medium text-indigo-600 tabular-nums">
-                          +{formatPrice(order.shippingFee)}
-                        </td>
-                      </tr>
+                      {orderData.discountAmount > 0 && (
+                        <tr className="bg-gray-50/60 text-gray-600 text-xs">
+                          <td colSpan={3} className="py-2 px-4 text-right font-medium">
+                            Giảm giá{orderData.promotion?.code ? ` (${orderData.promotion.code})` : ''}:
+                          </td>
+                          <td className="py-2 px-4 text-right font-medium text-emerald-600 tabular-nums">
+                            -{formatPrice(orderData.discountAmount)}
+                          </td>
+                        </tr>
+                      )}
+                      {orderData.shippingFee > 0 && (
+                        <tr className="bg-gray-50/60 text-gray-600 text-xs border-b border-gray-200">
+                          <td colSpan={3} className="py-2 px-4 text-right font-medium">Phí vận chuyển (GHN):</td>
+                          <td className="py-2 px-4 text-right font-medium text-indigo-600 tabular-nums">
+                            +{formatPrice(orderData.shippingFee)}
+                          </td>
+                        </tr>
+                      )}
                     </>
                   )}
                   <tr className="bg-gray-50 font-bold text-gray-900">
                     <td colSpan={3} className="py-3 px-4 text-right">Tổng thanh toán:</td>
                     <td className="py-3 px-4 text-right text-base text-teal-600 tabular-nums">
-                      {formatPrice(order.totalAmount)}
+                      {formatPrice(orderData.totalAmount)}
                     </td>
                   </tr>
                 </tfoot>
@@ -278,15 +338,75 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
             </div>
           </div>
 
+          {/* Hộp xác nhận hủy đơn đã thanh toán */}
+          {showCancelPrompt && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-3 animate-slide-down">
+              <div>
+                <p className="text-sm font-bold text-red-900">
+                  Xác nhận hủy đơn hàng đã thanh toán ({formatPrice(orderData.totalAmount)})
+                </p>
+                <p className="text-xs text-red-800 mt-1">
+                  Đơn hàng sẽ chuyển sang trạng thái <strong>Đã hủy</strong> và <strong>Chờ hoàn tiền</strong>.
+                  Hệ thống sẽ hoàn tồn kho, hoàn lượt voucher và gửi email nhắc khách cung cấp tài khoản ngân hàng nhận tiền hoàn.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-red-900 mb-1">
+                  Lý do hủy đơn (hiển thị cho khách hàng)
+                </label>
+                <input
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="VD: Hết hàng tồn kho / Khách yêu cầu hủy đơn..."
+                  className="w-full h-9 px-3 bg-white border border-red-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:border-red-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setShowCancelPrompt(false);
+                    setCancelReason('');
+                  }}
+                  className="h-8 px-3.5 text-xs font-medium bg-white border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50"
+                >
+                  Quay lại
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() =>
+                    handleUpdateStatus('cancelled', {
+                      confirmedCancel: true,
+                      cancelReason: cancelReason.trim(),
+                    })
+                  }
+                  className="h-8 px-4 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg disabled:opacity-60"
+                >
+                  {loading ? 'Đang hủy...' : 'Xác nhận hủy & Chờ hoàn tiền'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Thay đổi trạng thái xử lý đơn hàng */}
           <div>
-            <h3 className="text-sm font-semibold text-gray-900 mb-2">Chuyển trạng thái đơn hàng</h3>
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold text-gray-900">Chuyển trạng thái đơn hàng</h3>
+              {isRefunded && (
+                <span className="text-xs text-sky-700 font-medium">
+                  Đơn hàng đã hoàn tiền, không thể thay đổi trạng thái
+                </span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => handleUpdateStatus('pending')}
-                disabled={loading || currentStatus === 'pending'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                disabled={loading || currentStatus === 'pending' || isRefunded}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
                   currentStatus === 'pending'
                     ? 'bg-amber-500 text-white border-amber-500'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
@@ -297,8 +417,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
               <button
                 type="button"
                 onClick={() => handleUpdateStatus('processing')}
-                disabled={loading || currentStatus === 'processing'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                disabled={loading || currentStatus === 'processing' || isRefunded}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
                   currentStatus === 'processing'
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
@@ -309,8 +429,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
               <button
                 type="button"
                 onClick={() => handleUpdateStatus('shipping')}
-                disabled={loading || currentStatus === 'shipping'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                disabled={loading || currentStatus === 'shipping' || isRefunded}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
                   currentStatus === 'shipping'
                     ? 'bg-indigo-600 text-white border-indigo-600'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
@@ -321,8 +441,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
               <button
                 type="button"
                 onClick={() => handleUpdateStatus('delivered')}
-                disabled={loading || currentStatus === 'delivered'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                disabled={loading || currentStatus === 'delivered' || isRefunded}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
                   currentStatus === 'delivered'
                     ? 'bg-emerald-600 text-white border-emerald-600'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
@@ -333,8 +453,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
               <button
                 type="button"
                 onClick={() => handleUpdateStatus('cancelled')}
-                disabled={loading || currentStatus === 'cancelled'}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                disabled={loading || currentStatus === 'cancelled' || isRefunded}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
                   currentStatus === 'cancelled'
                     ? 'bg-red-600 text-white border-red-600'
                     : 'bg-white text-red-600 border-red-200 hover:bg-red-50'

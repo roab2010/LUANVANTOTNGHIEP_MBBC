@@ -174,7 +174,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['unpaid', 'paid'],
+      enum: ['unpaid', 'paid', 'refund_pending', 'refunded'],
       default: 'unpaid',
     },
     paymentDetails: {
@@ -186,6 +186,27 @@ const orderSchema = new mongoose.Schema(
       payDate: { type: String, default: '', trim: true },
       responseCode: { type: String, default: '', trim: true },
       paidAt: { type: Date, default: null },
+    },
+    refundDetails: {
+      amount: { type: Number, default: 0, min: 0 },
+      reason: { type: String, default: '', trim: true },
+      bankInfo: {
+        bankCode: { type: String, default: '', trim: true },
+        bankName: { type: String, default: '', trim: true },
+        accountNumber: { type: String, default: '', trim: true },
+        accountHolder: { type: String, default: '', trim: true },
+        submittedBy: { type: String, enum: ['', 'customer', 'admin'], default: '' },
+        submittedAt: { type: Date, default: null },
+      },
+      transactionRef: { type: String, default: '', trim: true },
+      note: { type: String, default: '', trim: true },
+      requestedAt: { type: Date, default: null },
+      refundedAt: { type: Date, default: null },
+      refundedBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+        default: null,
+      },
     },
     status: {
       type: String,

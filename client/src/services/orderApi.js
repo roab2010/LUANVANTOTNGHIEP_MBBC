@@ -24,6 +24,14 @@ export const updateOrderStatus = (id, data) => {
   return api.put(`/orders/${id}/status`, data);
 };
 
+export const submitRefundBankInfo = (id, data) => {
+  return api.put(`/orders/${id}/refund-bank-info`, data);
+};
+
+export const confirmOrderRefund = (id, data) => {
+  return api.put(`/orders/${id}/confirm-refund`, data);
+};
+
 export const deleteOrder = (id) => {
   return api.delete(`/orders/${id}`);
 };
