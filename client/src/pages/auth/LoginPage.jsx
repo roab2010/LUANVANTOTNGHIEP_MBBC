@@ -84,9 +84,12 @@ const LoginPage = () => {
       const response = await login(email, password);
       const userRole = response.data.user.role;
 
-      // Điều hướng theo role
+      // Điều hướng theo role (hoặc quay lại trang trước đó nếu là khách mua hàng)
+      const returnTo = typeof location.state?.from === 'string' ? location.state.from : '';
       if (userRole === 'admin') {
         navigate('/admin');
+      } else if (returnTo && !returnTo.startsWith('/admin') && returnTo !== '/login' && returnTo !== '/register') {
+        navigate(returnTo);
       } else {
         navigate('/customer');
       }

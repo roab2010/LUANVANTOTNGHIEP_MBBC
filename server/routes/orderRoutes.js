@@ -8,11 +8,11 @@ const {
   updateOrderStatus,
   deleteOrder,
 } = require('../controllers/orderController');
-const { authenticateToken, optionalAuth } = require('../middleware/authMiddleware');
+const { authenticateToken } = require('../middleware/authMiddleware');
 const { requireAdmin } = require('../middleware/roleMiddleware');
 
-// 1. Tạo đơn hàng (khách đăng nhập hoặc khách vãng lai)
-router.post('/', optionalAuth, createOrder);
+// 1. Tạo đơn hàng (bắt buộc đăng nhập)
+router.post('/', authenticateToken, createOrder);
 
 // 2. Lấy danh sách đơn hàng của khách hàng đăng nhập
 router.get('/my-orders', authenticateToken, getMyOrders);

@@ -207,6 +207,13 @@ const getOrderById = async (req, res) => {
 // ============================================
 const createOrder = async (req, res) => {
   try {
+    if (!req.user?.userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Vui lòng đăng nhập tài khoản để đặt hàng',
+      });
+    }
+
     const { customer, items, paymentMethod, notes, voucherCode, promotionId } = req.body;
 
     if (!customer || !customer.fullName || !customer.phone) {
@@ -348,8 +355,8 @@ const createOrder = async (req, res) => {
 
 
 
-    // Lấy customerId từ token nếu có (customer đăng nhập checkout)
-    const customerId = customer.customerId || req.user?.userId || null;
+    // Luôn gắn customerId từ tài khoản đã đăng nhập (JWT)
+    const customerId = req.user.userId;
 
     const subtotal = totalAmount; // Tổng tiền hàng trước khi giảm
 

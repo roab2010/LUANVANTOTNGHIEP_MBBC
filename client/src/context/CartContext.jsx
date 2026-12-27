@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { useAuth } from './AuthContext';
 
 const CartContext = createContext();
 
@@ -19,6 +20,7 @@ export const getItemStock = (product, size = '', color = '') => {
 };
 
 export const CartProvider = ({ children }) => {
+  const { isAuthenticated } = useAuth();
   // Khởi tạo giỏ hàng từ localStorage nếu có
   const [cart, setCart] = useState(() => {
     try {
@@ -169,10 +171,14 @@ export const CartProvider = ({ children }) => {
     showToast('Đã xóa toàn bộ giỏ hàng');
   };
 
-  // Mua ngay (Thêm vào giỏ và mở thẳng Checkout)
+  // Mua ngay (Thêm vào giỏ và mở thẳng Checkout; nếu chưa đăng nhập sẽ hiện màn hình yêu cầu đăng nhập)
   const buyNow = (product, size = '', color = '', qty = 1) => {
-    addToCart(product, size, color, qty);
+    const added = addToCart(product, size, color, qty);
+    if (!added) return;
     setIsCartOpen(false);
+    if (!isAuthenticated) {
+      showToast('Vui lòng đăng nhập tài khoản để tiến hành mua hàng');
+    }
     setIsCheckoutOpen(true);
   };
 

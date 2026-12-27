@@ -5,10 +5,10 @@ const {
   handleVnpayReturn,
   handleVnpayIpn,
 } = require('../controllers/paymentController');
-const { optionalAuth } = require('../middleware/authMiddleware');
+const { authenticateToken } = require('../middleware/authMiddleware');
 
-// 1. Tạo link thanh toán VNPay cho đơn hàng
-router.post('/vnpay/create-url', optionalAuth, createVnpayUrl);
+// 1. Tạo link thanh toán VNPay cho đơn hàng (bắt buộc đăng nhập)
+router.post('/vnpay/create-url', authenticateToken, createVnpayUrl);
 
 // 2. Xác thực kết quả VNPay Return URL trả về trình duyệt
 router.get('/vnpay/return', handleVnpayReturn);

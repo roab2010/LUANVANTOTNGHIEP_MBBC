@@ -457,12 +457,13 @@ const StoreModals = ({ onOrderCompleted }) => {
     }
   };
 
-  // Tự động khôi phục địa chỉ nhận hàng từ lần đặt trước khi mở Checkout
+  // Tự động khôi phục địa chỉ nhận hàng từ lần đặt trước của tài khoản đang đăng nhập
   useEffect(() => {
-    if (!isCheckoutOpen) return;
+    if (!isCheckoutOpen || !user) return;
 
     try {
-      const raw = localStorage.getItem('mbbc_saved_shipping_address');
+      const userIdKey = user._id || user.id;
+      const raw = userIdKey ? localStorage.getItem(`mbbc_saved_shipping_address_${userIdKey}`) : null;
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (!saved) return;
@@ -470,8 +471,8 @@ const StoreModals = ({ onOrderCompleted }) => {
       // Điền Họ tên và SĐT nếu chưa có
       setCustomerInfo((prev) => ({
         ...prev,
-        fullName: prev.fullName || saved.fullName || (user ? user.fullName : '') || '',
-        phone: prev.phone || saved.phone || (user ? user.phone : '') || '',
+        fullName: prev.fullName || user.fullName || saved.fullName || '',
+        phone: prev.phone || user.phone || saved.phone || '',
       }));
 
       // Điền số nhà, tên đường
@@ -537,6 +538,11 @@ const StoreModals = ({ onOrderCompleted }) => {
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
     setCheckoutError('');
+
+    if (!user) {
+      setCheckoutError('Vui lòng đăng nhập tài khoản để đặt hàng');
+      return;
+    }
 
     if (!customerInfo.fullName.trim() || !customerInfo.phone.trim()) {
       setCheckoutError('Vui lòng điền đầy đủ họ tên và số điện thoại người nhận');
@@ -613,7 +619,10 @@ const StoreModals = ({ onOrderCompleted }) => {
             wardName: selectedWardName,
             streetAddress: streetAddress.trim(),
           };
-          localStorage.setItem('mbbc_saved_shipping_address', JSON.stringify(addressToSave));
+          const userIdKey = user?._id || user?.id;
+          if (userIdKey) {
+            localStorage.setItem(`mbbc_saved_shipping_address_${userIdKey}`, JSON.stringify(addressToSave));
+          }
         } catch (storageErr) {
           console.warn('Không thể lưu địa chỉ vào localStorage:', storageErr);
         }
@@ -815,9 +824,21 @@ const StoreModals = ({ onOrderCompleted }) => {
                       {formatPrice(totalCartAmount)}
                     </span>
                   </div>
+                  {!user && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1.5 rounded text-center font-medium">
+                      Vui lòng đăng nhập để tiến hành đặt hàng (giỏ hàng sẽ được giữ nguyên)
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
+                      if (!user) {
+                        setIsCartOpen(false);
+                        setCheckoutError('');
+                        setIsCheckoutOpen(true);
+                        showToast('Vui lòng đăng nhập tài khoản để mua hàng');
+                        return;
+                      }
                       if (totalCartAmount < 100000) {
                         alert('Đơn hàng chưa đạt giá trị tối thiểu 100.000 ₫. Vui lòng chọn thêm sản phẩm!');
                         return;
@@ -826,9 +847,9 @@ const StoreModals = ({ onOrderCompleted }) => {
                       setCheckoutError('');
                       setIsCheckoutOpen(true);
                     }}
-                    className="w-full py-3.5 bg-black text-white text-xs font-black tracking-widest uppercase hover:bg-neutral-800 transition-colors shadow-sm"
+                    className="w-full py-3.5 bg-black text-white text-xs font-black tracking-widest uppercase hover:bg-neutral-800 transition-colors shadow-sm cursor-pointer"
                   >
-                    TIẾN HÀNH THANH TOÁN
+                    {user ? 'TIẾN HÀNH THANH TOÁN' : 'ĐĂNG NHẬP ĐỂ MUA HÀNG'}
                   </button>
                 </div>
               )}
@@ -856,15 +877,58 @@ const StoreModals = ({ onOrderCompleted }) => {
             <div className="border-b border-neutral-100 pb-3 mb-5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-black tracking-widest uppercase">ĐẶT HÀNG & THANH TOÁN</h3>
-                  <p className="text-xs text-neutral-500 mt-0.5">Tích hợp tính phí vận chuyển chính xác từ GHN</p>
+                  <h3 className="text-sm font-black tracking-widest uppercase">
+                    {user ? 'ĐẶT HÀNG & THANH TOÁN' : 'YÊU CẦU ĐĂNG NHẬP'}
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-0.5">
+                    {user
+                      ? 'Tích hợp tính phí vận chuyển chính xác từ GHN'
+                      : 'Vui lòng đăng nhập tài khoản M.B.B.C để tiếp tục mua hàng'}
+                  </p>
                 </div>
-                <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded uppercase tracking-wider">
-                  GHN Staging
-                </span>
+                {user && (
+                  <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded uppercase tracking-wider">
+                    GHN Staging
+                  </span>
+                )}
               </div>
             </div>
 
+            {!user ? (
+              <div className="py-4 space-y-5 text-center">
+                <div className="w-12 h-12 mx-auto rounded-full bg-neutral-100 border border-neutral-200 flex items-center justify-center text-black">
+                  <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                  </svg>
+                </div>
+                <div className="space-y-2 max-w-md mx-auto">
+                  <h4 className="text-sm font-black uppercase tracking-wider text-neutral-900">
+                    BẠN CẦN ĐĂNG NHẬP ĐỂ ĐẶT HÀNG
+                  </h4>
+                  <p className="text-xs text-neutral-600 leading-relaxed">
+                    Hệ thống yêu cầu đăng nhập tài khoản để gắn đơn hàng vào mục <strong>Đơn hàng của tôi</strong>, áp dụng voucher và hỗ trợ đổi/trả hàng sau khi nhận. Giỏ hàng ({totalCartCount} sản phẩm) của bạn vẫn được giữ nguyên.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+                  <Link
+                    to="/login"
+                    state={{ from: `${window.location.pathname}${window.location.search}` }}
+                    onClick={() => setIsCheckoutOpen(false)}
+                    className="flex-1 py-3 bg-black hover:bg-neutral-800 text-white text-xs font-bold uppercase tracking-[0.16em] transition-colors text-center"
+                  >
+                    ĐĂNG NHẬP NGAY
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={() => setIsCheckoutOpen(false)}
+                    className="flex-1 py-3 border border-black text-black hover:bg-neutral-100 text-xs font-bold uppercase tracking-[0.16em] transition-colors text-center"
+                  >
+                    ĐĂNG KÝ TÀI KHOẢN
+                  </Link>
+                </div>
+              </div>
+            ) : (
+            <>
             {checkoutError && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded">
                 {checkoutError}
@@ -970,20 +1034,6 @@ const StoreModals = ({ onOrderCompleted }) => {
 
             {/* Form thông tin giao hàng GHN */}
             <form onSubmit={handleCheckoutSubmit} className="space-y-3.5">
-              {!user && (
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Bạn đang mua ở chế độ <strong>Khách (chưa đăng nhập)</strong> — đơn hàng sẽ không lưu vào mục <em>Đơn hàng của tôi</em>.
-                  </span>
-                  <Link
-                    to="/login"
-                    onClick={() => setIsCheckoutOpen(false)}
-                    className="font-bold uppercase tracking-wider underline text-black hover:text-[#b91c1c] shrink-0"
-                  >
-                    Đăng nhập ngay
-                  </Link>
-                </div>
-              )}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                   Họ và tên người nhận <span className="text-red-500">*</span>
@@ -1144,6 +1194,8 @@ const StoreModals = ({ onOrderCompleted }) => {
                 </button>
               </div>
             </form>
+            </>
+            )}
           </div>
         </div>
       )}
