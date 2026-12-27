@@ -5,6 +5,8 @@ import { getMyReviews } from '../../services/reviewApi';
 import { getMyReturns } from '../../services/returnApi';
 import { useCart } from '../../context/CartContext';
 import { getVariantColorHex } from '../../components/VariantSelect';
+import { getPaymentStatusMeta } from '../../utils/bankHelper';
+import OrderRefundBankBox from '../../components/customer/OrderRefundBankBox';
 
 // ============================================
 // ICONS
@@ -270,15 +272,14 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                             ? 'Chuyển khoản'
                             : 'COD'}:
                       </span>
-                      <span
-                        className={`text-[10px] font-bold px-1.5 py-0.5 border ${
-                          ord.paymentStatus === 'paid'
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                        }`}
-                      >
-                        {ord.paymentStatus === 'paid' ? 'ĐÃ THANH TOÁN' : 'CHƯA THANH TOÁN'}
-                      </span>
+                      {(() => {
+                        const payMeta = getPaymentStatusMeta(ord.paymentStatus);
+                        return (
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 border ${payMeta.customerBadge}`}>
+                            {payMeta.upperLabel}
+                          </span>
+                        );
+                      })()}
                       {getStatusBadge(ord.status)}
                     </div>
                   </div>
@@ -432,6 +433,17 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                           </button>
                         </div>
                       )}
+
+                    {/* Khung cung cấp STK & theo dõi hoàn tiền cho đơn đã hủy có thanh toán trước */}
+                    <OrderRefundBankBox
+                      order={ord}
+                      showToast={showToast}
+                      onOrderUpdated={(updatedOrder) => {
+                        setOrders((prev) =>
+                          prev.map((item) => (item._id === updatedOrder._id ? { ...item, ...updatedOrder } : item))
+                        );
+                      }}
+                    />
 
                     {/* Thanh thao tác Đổi / Trả dành cho đơn đã giao thành công */}
                     {ord.status === 'delivered' && (

@@ -80,6 +80,8 @@ const paymentMethodMap = {
 const paymentStatusMap = {
   unpaid: 'Chưa thanh toán',
   paid: 'Đã thanh toán',
+  refund_pending: 'Chờ hoàn tiền',
+  refunded: 'Đã hoàn tiền',
 };
 
 // ============================================

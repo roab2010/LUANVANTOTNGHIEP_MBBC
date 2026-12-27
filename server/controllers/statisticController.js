@@ -27,6 +27,8 @@ const getOverviewStats = async (req, res) => {
     let pendingOrdersCount = 0;
     let shippingOrdersCount = 0;
     let cancelledOrdersCount = 0;
+    let refundPendingCount = 0;
+    let refundPendingAmount = 0;
 
     allOrders.forEach((o) => {
       if (o.status === 'delivered') {
@@ -38,6 +40,11 @@ const getOverviewStats = async (req, res) => {
         shippingOrdersCount++;
       } else if (o.status === 'cancelled') {
         cancelledOrdersCount++;
+      }
+
+      if (o.paymentStatus === 'refund_pending') {
+        refundPendingCount++;
+        refundPendingAmount += o.totalAmount || 0;
       }
     });
 
@@ -58,6 +65,8 @@ const getOverviewStats = async (req, res) => {
         pendingOrdersCount,
         shippingOrdersCount,
         cancelledOrdersCount,
+        refundPendingCount,
+        refundPendingAmount,
         totalCustomers,
         totalProducts,
       },
