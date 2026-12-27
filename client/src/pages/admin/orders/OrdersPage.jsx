@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getOrders, deleteOrder } from '../../../services/orderApi';
 import OrderDetailModal from './OrderDetailModal';
 import { getVariantColorHex } from '../../../components/VariantSelect';
@@ -75,13 +76,19 @@ const getStatusBadge = (status) => {
 };
 
 const OrdersPage = () => {
+  const [searchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
   const [refundPendingCount, setRefundPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [paymentFilter, setPaymentFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
+  const [paymentFilter, setPaymentFilter] = useState(() => searchParams.get('paymentStatus') || '');
+
+  useEffect(() => {
+    setPaymentFilter(searchParams.get('paymentStatus') || '');
+    setStatusFilter(searchParams.get('status') || '');
+  }, [searchParams]);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -270,7 +277,15 @@ const OrdersPage = () => {
             </thead>
             <tbody>
               {orders.map((order, index) => (
-                <tr key={order._id}>
+                <tr
+                  key={order._id}
+                  onClick={() => {
+                    if (window.getSelection()?.toString()) return;
+                    setSelectedOrder(order);
+                  }}
+                  className="cursor-pointer hover:bg-gray-50/80 transition-colors"
+                  title="Bấm vào đơn hàng để xem chi tiết & cập nhật"
+                >
                   <td>
                     <span className="text-gray-400 text-xs">
                       {(pagination.page - 1) * pagination.limit + index + 1}
@@ -378,7 +393,10 @@ const OrdersPage = () => {
                     <span className="text-gray-500 text-xs">{formatDate(order.createdAt)}</span>
                   </td>
                   <td>
-                    <div className="flex items-center justify-end gap-1">
+                    <div
+                      className="flex items-center justify-end gap-1"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         onClick={() => setSelectedOrder(order)}
                         className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-all"

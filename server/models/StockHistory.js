@@ -62,6 +62,7 @@ const stockHistorySchema = new mongoose.Schema(
           'Khởi tạo tồn kho ban đầu',
           'Cập nhật tồn kho sản phẩm',
           'Xóa biến thể sản phẩm',
+          'Hoàn trả từ khách hàng',
           'Khác',
           '',
         ],

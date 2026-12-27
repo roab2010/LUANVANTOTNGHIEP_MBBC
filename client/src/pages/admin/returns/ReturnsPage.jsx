@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getAdminReturns, updateAdminReturnStatus } from '../../../services/returnApi';
 import ReturnDetailModal from './ReturnDetailModal';
 
@@ -44,6 +45,8 @@ const STATUS_BADGE = {
 };
 
 const ReturnsPage = () => {
+  const [searchParams] = useSearchParams();
+  const initialStatus = searchParams.get('status') || '';
   const [returns, setReturns] = useState([]);
   const [counts, setCounts] = useState({
     total: 0,
@@ -58,7 +61,7 @@ const ReturnsPage = () => {
   const [successMsg, setSuccessMsg] = useState('');
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [typeFilter, setTypeFilter] = useState('');
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
 
@@ -103,7 +106,7 @@ const ReturnsPage = () => {
       const res = await updateAdminReturnStatus(item._id, {
         status: 'APPROVED',
         adminNote:
-          'MBBC Store đã đồng ý yêu cầu đổi/trả của bạn. Vui lòng đóng gói sản phẩm còn nguyên tem mác gửi về kho MBBC (Quận 4, TP.HCM).',
+          'MBBC Store đã đồng ý yêu cầu trả hàng & hoàn tiền của bạn. Vui lòng đóng gói sản phẩm còn nguyên tem mác gửi về kho MBBC (Quận 4, TP.HCM).',
       });
       if (res.data?.success) {
         setConfirmApproveItem(null);
@@ -128,9 +131,9 @@ const ReturnsPage = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Quản lý Đổi / Trả hàng</h1>
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Quản lý Trả hàng &amp; Hoàn tiền</h1>
           <p className="text-sm text-gray-500 mt-0.5">
-            Tiếp nhận, xác nhận đồng ý đổi size/mẫu hoặc hoàn tiền cho khách hàng
+            Tiếp nhận, kiểm tra hàng hoàn về kho và xác nhận chuyển khoản hoàn tiền cho khách hàng
           </p>
         </div>
       </div>
@@ -138,7 +141,7 @@ const ReturnsPage = () => {
       {/* 4 Thẻ KPI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-          <p className="text-xs font-semibold text-gray-500 uppercase">Tổng phiếu đổi/trả</p>
+          <p className="text-xs font-semibold text-gray-500 uppercase">Tổng phiếu trả hàng</p>
           <p className="text-2xl font-bold text-gray-900 mt-1">{counts.total}</p>
         </div>
         <div className="bg-white p-4 rounded-xl border border-amber-200 shadow-xs">
@@ -201,8 +204,8 @@ const ReturnsPage = () => {
           className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500"
         >
           <option value="">Tất cả hình thức</option>
-          <option value="EXCHANGE">Đổi hàng / Size</option>
-          <option value="RETURN">Trả hàng & Hoàn tiền</option>
+          <option value="RETURN">Trả hàng &amp; Hoàn tiền</option>
+          <option value="EXCHANGE">Đổi hàng (phiếu cũ)</option>
         </select>
 
         {(search || statusFilter || typeFilter) && (
@@ -242,9 +245,9 @@ const ReturnsPage = () => {
         </div>
       ) : returns.length === 0 ? (
         <div className="text-center py-16 bg-white rounded-xl border border-gray-200">
-          <p className="text-gray-700 font-medium text-sm">Chưa có yêu cầu đổi/trả nào</p>
+          <p className="text-gray-700 font-medium text-sm">Chưa có yêu cầu trả hàng &amp; hoàn tiền nào</p>
           <p className="text-gray-400 text-xs mt-1">
-            Khi khách hàng gửi yêu cầu đổi size hoặc trả hàng, phiếu sẽ hiển thị tại đây.
+            Khi khách hàng gửi yêu cầu trả hàng &amp; hoàn tiền, phiếu sẽ hiển thị tại đây.
           </p>
         </div>
       ) : (
@@ -272,7 +275,15 @@ const ReturnsPage = () => {
                 const extraCount = (item.items?.length || 0) - 1;
 
                 return (
-                  <tr key={item._id}>
+                  <tr
+                    key={item._id}
+                    onClick={() => {
+                      if (window.getSelection()?.toString()) return;
+                      setSelectedReturn(item);
+                    }}
+                    className="cursor-pointer hover:bg-gray-50/80 transition-colors"
+                    title="Bấm vào dòng để xem chi tiết phiếu đổi/trả"
+                  >
                     <td>
                       <span className="font-mono text-xs font-bold text-gray-900">{item.returnCode}</span>
                     </td>
@@ -323,7 +334,10 @@ const ReturnsPage = () => {
                       <span className="text-xs text-gray-500">{formatDate(item.createdAt)}</span>
                     </td>
                     <td>
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div
+                        className="flex items-center justify-end gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {item.status === 'PENDING' && (
                           <button
                             type="button"

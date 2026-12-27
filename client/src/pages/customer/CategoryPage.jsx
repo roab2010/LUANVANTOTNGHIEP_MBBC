@@ -1234,7 +1234,7 @@ const CategoryPage = () => {
             </div>
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
               <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
-                Chính sách đổi trả
+                Chính sách trả hàng
               </button>
               <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size

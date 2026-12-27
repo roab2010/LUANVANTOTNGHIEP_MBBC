@@ -1,8 +1,21 @@
 const ReturnRequest = require('../models/ReturnRequest');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const StockHistory = require('../models/StockHistory');
 const { uploadToCloudinary } = require('../config/cloudinary');
 const { logActivity } = require('../services/activityLogService');
+const { sendReturnStatusEmail } = require('../services/emailService');
+
+const RETURN_WINDOW_DAYS = 7;
+const RETURN_WINDOW_MS = RETURN_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+
+const getOrderDeliveredDate = (order) =>
+  new Date(order?.deliveredAt || order?.updatedAt || order?.createdAt || Date.now());
+
+const isWithinReturnWindow = (order) => {
+  const deliveredDate = getOrderDeliveredDate(order);
+  return Date.now() - deliveredDate.getTime() <= RETURN_WINDOW_MS;
+};
 
 // ============================================
 // HELPER SINH MÃ PHIẾU ĐỔI TRẢ
@@ -54,6 +67,17 @@ const checkOrderReturnEligibility = async (req, res) => {
       });
     }
 
+    // Kiểm tra thời hạn 7 ngày kể từ ngày giao hàng thành công
+    if (!isWithinReturnWindow(order)) {
+      return res.json({
+        success: true,
+        data: {
+          eligible: false,
+          reason: `Đơn hàng đã quá thời hạn ${RETURN_WINDOW_DAYS} ngày kể từ ngày giao hàng thành công nên không thể gửi yêu cầu trả hàng.`,
+        },
+      });
+    }
+
     // Kiểm tra xem đơn hàng đã có yêu cầu đổi trả nào đang hoạt động chưa
     const activeReturn = await ReturnRequest.findOne({
       orderId: order._id,
@@ -78,7 +102,7 @@ const checkOrderReturnEligibility = async (req, res) => {
         order: {
           _id: order._id,
           orderCode: order.orderCode,
-          deliveredAt: order.updatedAt,
+          deliveredAt: getOrderDeliveredDate(order),
           items: order.items,
           customer: order.customer,
           totalAmount: order.totalAmount,
@@ -103,10 +127,19 @@ const createReturnRequest = async (req, res) => {
     const userId = req.user.userId;
     const {
       orderId,
-      requestType = 'EXCHANGE',
+      requestType: rawRequestType = 'RETURN',
       reason = 'DEFECTIVE',
       reasonDetail,
     } = req.body;
+
+    if (rawRequestType === 'EXCHANGE') {
+      return res.status(400).json({
+        success: false,
+        message: 'Hệ thống chỉ hỗ trợ Trả hàng & Hoàn tiền. Nếu muốn đổi size hoặc màu, quý khách vui lòng trả hàng/hoàn tiền rồi đặt đơn hàng mới.',
+      });
+    }
+
+    const requestType = 'RETURN';
 
     if (!orderId) {
       return res.status(400).json({
@@ -141,7 +174,14 @@ const createReturnRequest = async (req, res) => {
     if (order.status !== 'delivered') {
       return res.status(400).json({
         success: false,
-        message: 'Chỉ có thể yêu cầu đổi trả cho đơn hàng đã giao thành công',
+        message: 'Chỉ có thể yêu cầu trả hàng cho đơn hàng đã giao thành công',
+      });
+    }
+
+    if (!isWithinReturnWindow(order)) {
+      return res.status(400).json({
+        success: false,
+        message: `Đơn hàng đã quá thời hạn ${RETURN_WINDOW_DAYS} ngày kể từ ngày giao hàng thành công nên không thể gửi yêu cầu trả hàng.`,
       });
     }
 
@@ -218,22 +258,25 @@ const createReturnRequest = async (req, res) => {
       }
     }
 
-    // Tính toán refundAmount và chuẩn hóa items
-    let calculatedRefundAmount = 0;
+    // Tính toán refundAmount chuẩn theo tiền hàng thực trả sau voucher (không hoàn lố tiền giảm giá & không hoàn ship)
+    let returnedSubtotal = 0;
     const finalItems = [];
 
     for (const it of parsedItems) {
-      const originalItem = order.items.find(
-        (oi) => oi.product?.toString() === (it.productId || it.product?._id || it.product)?.toString()
-      );
+      const targetProdId = (it.productId || it.product?._id || it.product)?.toString();
+      const originalItem =
+        order.items.find(
+          (oi) =>
+            oi.product?.toString() === targetProdId &&
+            (!it.size || oi.size === it.size) &&
+            (!it.color || oi.color === it.color)
+        ) ||
+        order.items.find((oi) => oi.product?.toString() === targetProdId);
 
       const qty = Number(it.quantity) || 1;
       const unitPrice = originalItem ? originalItem.price : Number(it.price) || 0;
       const itemTotal = unitPrice * qty;
-
-      if (requestType === 'RETURN') {
-        calculatedRefundAmount += itemTotal;
-      }
+      returnedSubtotal += itemTotal;
 
       finalItems.push({
         product: originalItem?.product || it.productId || it.product,
@@ -243,10 +286,28 @@ const createReturnRequest = async (req, res) => {
         color: it.color || originalItem?.color || '',
         price: unitPrice,
         quantity: qty,
-        exchangeSize: it.exchangeSize || '',
-        exchangeColor: it.exchangeColor || '',
+        exchangeSize: '',
+        exchangeColor: '',
         itemReason: it.itemReason || '',
       });
+    }
+
+    const orderSubtotal =
+      order.subtotal > 0
+        ? order.subtotal
+        : order.items.reduce((sum, oi) => sum + (oi.price || 0) * (oi.quantity || 1), 0);
+    const orderDiscount = order.discountAmount || order.promotion?.discountAmount || 0;
+    const orderShippingFee = order.shippingFee || 0;
+
+    let calculatedRefundAmount = returnedSubtotal;
+    if (orderSubtotal > 0) {
+      const ratio = Math.min(1, returnedSubtotal / orderSubtotal);
+      const allocatedDiscount = Math.round(orderDiscount * ratio);
+      const allocatedShipping = ratio >= 1 ? orderShippingFee : Math.round(orderShippingFee * ratio);
+      calculatedRefundAmount = Math.max(0, returnedSubtotal - allocatedDiscount + allocatedShipping);
+      if (order.totalAmount > 0 && ratio >= 1) {
+        calculatedRefundAmount = order.totalAmount;
+      }
     }
 
     // Xử lý hình ảnh minh chứng
@@ -543,10 +604,24 @@ const STATUS_LABELS_VI = {
   CANCELLED: 'Khách đã hủy',
 };
 
+// Quy trình 1 chiều nghiêm ngặt cho Đổi / Trả hàng:
+// PENDING -> APPROVED | REJECTED
+// APPROVED -> PROCESSING (bắt buộc nhận hàng về kho kiểm tra trước khi hoàn tất)
+// PROCESSING -> COMPLETED | REJECTED
+// COMPLETED / REJECTED / CANCELLED -> trạng thái kết thúc, không thể chuyển ngược
+const ALLOWED_RETURN_TRANSITIONS = {
+  PENDING: ['APPROVED', 'REJECTED'],
+  APPROVED: ['PROCESSING'],
+  PROCESSING: ['COMPLETED', 'REJECTED'],
+  COMPLETED: [],
+  REJECTED: [],
+  CANCELLED: [],
+};
+
 const updateReturnRequestStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, adminNote, rejectReason } = req.body;
+    const { status, adminNote, rejectReason, refundTransactionCode, restockItems } = req.body;
 
     const validStatuses = ['PENDING', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED'];
     if (!status || !validStatuses.includes(status)) {
@@ -571,6 +646,25 @@ const updateReturnRequestStatus = async (req, res) => {
       });
     }
 
+    const oldStatus = returnRequest.status;
+
+    if (status === oldStatus) {
+      if (['COMPLETED', 'REJECTED', 'CANCELLED'].includes(oldStatus)) {
+        return res.status(400).json({
+          success: false,
+          message: `Phiếu đổi/trả đã ở trạng thái kết thúc "${STATUS_LABELS_VI[oldStatus] || oldStatus}", không thể chỉnh sửa`,
+        });
+      }
+    } else {
+      const allowedNext = ALLOWED_RETURN_TRANSITIONS[oldStatus] || [];
+      if (!allowedNext.includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: `Không thể chuyển trạng thái phiếu từ "${STATUS_LABELS_VI[oldStatus] || oldStatus}" sang "${STATUS_LABELS_VI[status] || status}" theo quy trình 1 chiều`,
+        });
+      }
+    }
+
     if (status === 'REJECTED' && (!rejectReason || rejectReason.trim().length < 3)) {
       return res.status(400).json({
         success: false,
@@ -578,7 +672,13 @@ const updateReturnRequestStatus = async (req, res) => {
       });
     }
 
-    const oldStatus = returnRequest.status;
+    const trimmedTxCode = String(refundTransactionCode || '').trim();
+    if (status === 'COMPLETED' && returnRequest.requestType === 'RETURN' && trimmedTxCode.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập mã giao dịch chuyển khoản hoàn tiền cho khách (tối thiểu 3 ký tự) trước khi hoàn tất',
+      });
+    }
 
     returnRequest.status = status;
     if (adminNote !== undefined) {
@@ -589,6 +689,66 @@ const updateReturnRequestStatus = async (req, res) => {
     } else if (rejectReason !== undefined) {
       returnRequest.rejectReason = rejectReason.trim();
     }
+    if (status === 'COMPLETED' && returnRequest.requestType === 'RETURN' && trimmedTxCode) {
+      returnRequest.refundTransactionCode = trimmedTxCode;
+      returnRequest.refundedAt = new Date();
+    }
+
+    // Hoàn trả tồn kho khi hoàn tất trả hàng (nếu hàng còn đạt điều kiện bán lại)
+    // Ghi chú: Không hoàn lại lượt dùng voucher vì đơn hàng đã giao thành công trước khi trả
+    const shouldRestock =
+      typeof restockItems === 'boolean'
+        ? restockItems
+        : !['DEFECTIVE', 'DAMAGED_SHIPPING'].includes(returnRequest.reason);
+
+    let restockApplied = false;
+    if (status === 'COMPLETED' && shouldRestock && !returnRequest.restocked) {
+      for (const item of returnRequest.items) {
+        if (!item.product) continue;
+        const product = await Product.findById(item.product);
+        if (!product) continue;
+
+        const stockBefore = product.stock || 0;
+        const hasVariants = product.variants && product.variants.length > 0;
+        let matchedVariant = null;
+
+        if (hasVariants) {
+          matchedVariant = product.variants.find(
+            (v) =>
+              (!item.size || v.size === item.size) &&
+              (!item.color || v.color === item.color)
+          );
+          if (matchedVariant) {
+            matchedVariant.stock += item.quantity || 1;
+          } else {
+            product.stock += item.quantity || 1;
+          }
+        } else {
+          product.stock += item.quantity || 1;
+        }
+
+        await product.save();
+
+        await StockHistory.create({
+          product: product._id,
+          variantSize: matchedVariant?.size || item.size || '',
+          variantColor: matchedVariant?.color || item.color || '',
+          type: 'import',
+          quantity: item.quantity || 1,
+          stockBefore,
+          stockAfter: product.stock,
+          unitPrice: product.costPrice || 0,
+          reason: 'Hoàn trả từ khách hàng',
+          note: `Hoàn nhập kho từ phiếu trả hàng ${returnRequest.returnCode}`,
+          performer: req.user.userId,
+        });
+      }
+
+      returnRequest.restocked = true;
+      returnRequest.restockedAt = new Date();
+      restockApplied = true;
+    }
+
     returnRequest.processedBy = req.user.userId;
     returnRequest.processedAt = new Date();
 
@@ -602,7 +762,7 @@ const updateReturnRequestStatus = async (req, res) => {
       targetType: 'ReturnRequest',
       targetId: returnRequest._id,
       targetName: returnRequest.returnCode,
-      description: `Cập nhật phiếu đổi/trả ${returnRequest.returnCode}: ${STATUS_LABELS_VI[oldStatus] || oldStatus} → ${STATUS_LABELS_VI[status] || status}`,
+      description: `Cập nhật phiếu trả hàng ${returnRequest.returnCode}: ${STATUS_LABELS_VI[oldStatus] || oldStatus} → ${STATUS_LABELS_VI[status] || status}${status === 'COMPLETED' ? (restockApplied ? ' (Đã hoàn nhập tồn kho)' : ' (Không nhập lại kho bán)') : ''}`,
       changes: [
         {
           field: 'status',
@@ -618,11 +778,31 @@ const updateReturnRequestStatus = async (req, res) => {
       .populate('userId', 'fullName email phone')
       .populate('processedBy', 'fullName');
 
-    return res.json({
+    res.json({
       success: true,
       message: `Đã cập nhật trạng thái phiếu ${returnRequest.returnCode} thành "${STATUS_LABELS_VI[status]}"`,
       data: populated,
     });
+
+    // Gửi email thông báo trạng thái Đổi / Trả hàng tới khách (không block response)
+    if (status !== oldStatus && ['APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED'].includes(status)) {
+      const customerEmail = populated?.userId?.email;
+      if (customerEmail) {
+        await sendReturnStatusEmail({
+          toEmail: customerEmail,
+          fullName: populated.customerContact?.fullName || populated.userId?.fullName,
+          returnCode: populated.returnCode,
+          orderCode: populated.orderId?.orderCode || '',
+          requestType: populated.requestType,
+          status,
+          adminNote: populated.adminNote,
+          rejectReason: populated.rejectReason,
+          refundAmount: populated.refundAmount,
+          bankInfo: populated.bankInfo,
+          refundTransactionCode: populated.refundTransactionCode,
+        });
+      }
+    }
   } catch (error) {
     console.error('Lỗi Admin cập nhật trạng thái đổi trả:', error);
     return res.status(500).json({

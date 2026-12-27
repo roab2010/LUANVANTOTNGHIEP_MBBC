@@ -60,7 +60,7 @@ const SIZE_ROWS = [
 
 const RETURN_REASONS_LIST = [
   'Hàng lỗi do sản xuất (rách, bẩn, bung chỉ, lỗi in)',
-  'Mặc không vừa size (quá chật hoặc quá rộng)',
+  'Mặc không vừa size (trả hàng & hoàn tiền để đặt lại size khác)',
   'Shop giao nhầm mẫu hoặc sai màu sắc',
   'Hàng bị hư hỏng / móp méo trong khi vận chuyển',
   'Sản phẩm thực tế khác với hình ảnh / mô tả hoặc lý do khác',
@@ -70,7 +70,7 @@ const RETURN_STATUS_STEPS = [
   { code: 'PENDING', title: '1. Chờ tiếp nhận', desc: 'Khách có thể hủy phiếu ở bước này' },
   { code: 'APPROVED', title: '2. Shop đã duyệt', desc: 'Đồng ý hướng dẫn gửi hàng về kho' },
   { code: 'PROCESSING', title: '3. Đang kiểm tra kho', desc: 'Kiểm tra ngoại quan sản phẩm hoàn về' },
-  { code: 'COMPLETED', title: '4. Đã hoàn tất', desc: 'Gửi hàng đổi mới hoặc hoàn tiền' },
+  { code: 'COMPLETED', title: '4. Đã hoàn tất', desc: 'Hoàn tất chuyển khoản hoàn tiền' },
 ];
 
 const STORE_HOTLINE_RAW = '0397789902';
@@ -189,7 +189,7 @@ const StoreInfoModals = () => {
                 <ShieldCheckIcon className="w-4 h-4" />
               </span>
               <div>
-                <h4 className="text-xs font-black uppercase tracking-[0.2em]">CHÍNH SÁCH ĐỔI & TRẢ HÀNG M.B.B.C</h4>
+                <h4 className="text-xs font-black uppercase tracking-[0.2em]">CHÍNH SÁCH TRẢ HÀNG &amp; HOÀN TIỀN M.B.B.C</h4>
                 <p className="text-[10px] text-neutral-500 font-semibold uppercase tracking-wider mt-0.5">
                   QUY TRÌNH TRỰC TUYẾN TRÊN HỆ THỐNG ĐƠN HÀNG
                 </p>
@@ -198,7 +198,7 @@ const StoreInfoModals = () => {
             <button
               type="button"
               onClick={closeModal}
-              aria-label="Đóng chính sách đổi trả"
+              aria-label="Đóng chính sách trả hàng"
               className="p-1 text-neutral-400 hover:text-black transition-colors cursor-pointer"
             >
               <CloseIcon />
@@ -211,30 +211,30 @@ const StoreInfoModals = () => {
               1. Điều kiện tiếp nhận yêu cầu
             </h5>
             <ul className="text-xs text-neutral-600 leading-relaxed space-y-1.5 pl-3">
-              <li>• Áp dụng cho các đơn hàng đã hoàn tất giao hàng (trạng thái <strong>Đã giao thành công</strong>) thuộc tài khoản đặt mua.</li>
+              <li>• Áp dụng cho các đơn hàng đã hoàn tất giao hàng (trạng thái <strong>Đã giao thành công</strong>) trong vòng <strong>7 ngày kể từ ngày giao hàng thành công</strong>, còn nguyên tem tag, chưa qua sử dụng hoặc giặt tẩy.</li>
               <li>• Quý khách được quyền <strong>đồng kiểm ngoại quan</strong> khi nhận bưu phẩm COD.</li>
               <li>• Mỗi đơn hàng chỉ hỗ trợ <strong>01 phiếu yêu cầu đang hoạt động</strong> tại một thời điểm; khách hàng có thể đính kèm tối đa <strong>5 hình ảnh thực tế</strong> minh chứng cùng mô tả chi tiết (tối thiểu 5 ký tự).</li>
             </ul>
           </div>
 
-          {/* 2. Hai hình thức hỗ trợ */}
+          {/* 2. Hình thức áp dụng & Lưu ý đổi size/màu */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="p-4 bg-neutral-50 border border-neutral-200 space-y-1.5">
               <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#b91c1c] block">
-                PHƯƠNG THỨC 01
+                HÌNH THỨC ÁP DỤNG
               </span>
-              <h6 className="text-xs font-black uppercase tracking-wider text-black">Đổi hàng (Size / Màu sắc)</h6>
+              <h6 className="text-xs font-black uppercase tracking-wider text-black">Trả hàng &amp; Hoàn tiền</h6>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Chọn đổi từng sản phẩm trong đơn sang <strong>size</strong> hoặc <strong>màu sắc mới</strong> phù hợp hơn khi mặc không vừa hoặc shop giao nhầm mẫu.
+                Hệ thống tự động tính số tiền dự kiến hoàn (= tiền hàng sau giảm giá voucher + phí vận chuyển tương ứng); yêu cầu cung cấp <strong>Tên ngân hàng, Số tài khoản, Chủ tài khoản</strong> để shop hoàn tiền sau khi kiểm kho.
               </p>
             </div>
-            <div className="p-4 bg-neutral-50 border border-neutral-200 space-y-1.5">
-              <span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#b91c1c] block">
-                PHƯƠNG THỨC 02
+            <div className="p-4 bg-amber-50/70 border border-amber-200 space-y-1.5">
+              <span className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-800 block">
+                MUỐN ĐỔI SIZE / MÀU KHÁC?
               </span>
-              <h6 className="text-xs font-black uppercase tracking-wider text-black">Trả hàng & Hoàn tiền</h6>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                Hệ thống tự động tính số tiền dự kiến hoàn theo từng sản phẩm trả về; yêu cầu cung cấp <strong>Tên ngân hàng, Số tài khoản, Chủ tài khoản</strong> để shop hoàn tiền sau khi kiểm kho.
+              <h6 className="text-xs font-black uppercase tracking-wider text-black">Trả hàng rồi đặt đơn mới</h6>
+              <p className="text-xs text-neutral-700 leading-relaxed">
+                Hệ thống không hỗ trợ đổi trực tiếp size/màu trên đơn cũ. Nếu muốn đổi size hoặc màu, quý khách vui lòng thực hiện <strong>Trả hàng/Hoàn tiền</strong> rồi đặt đơn hàng mới.
               </p>
             </div>
           </div>
@@ -242,7 +242,7 @@ const StoreInfoModals = () => {
           {/* 3. Lý do hợp lệ */}
           <div className="space-y-2">
             <h5 className="text-[11px] font-black uppercase tracking-[0.16em] text-black border-l-2 border-[#b91c1c] pl-2.5">
-              2. Các lý do đổi / trả được hệ thống hỗ trợ
+              2. Các lý do trả hàng được hệ thống hỗ trợ
             </h5>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pl-3 text-xs text-neutral-600">
               {RETURN_REASONS_LIST.map((reason) => (
@@ -319,7 +319,7 @@ const StoreInfoModals = () => {
               <div>
                 <h4 className="text-xs font-black uppercase tracking-[0.2em]">LIÊN HỆ M.B.B.C STUDIO</h4>
                 <p className="text-[10px] text-neutral-500 font-semibold uppercase tracking-wider mt-0.5">
-                  HỖ TRỢ ĐƠN HÀNG · ĐỔI SIZE · ĐẶT SỈ
+                  HỖ TRỢ ĐƠN HÀNG · TRẢ HÀNG HOÀN TIỀN · ĐẶT SỈ
                 </p>
               </div>
             </div>

@@ -1191,9 +1191,9 @@ const CustomerHome = () => {
             </p>
           </div>
           <div>
-            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1.5">HỖ TRỢ ĐỔI TRẢ LINH HOẠT</h4>
+            <h4 className="text-xs font-black tracking-widest text-black uppercase mb-1.5">TRẢ HÀNG &amp; HOÀN TIỀN 7 NGÀY</h4>
             <p className="text-xs text-neutral-500 font-medium leading-relaxed">
-              Gửi yêu cầu đổi/trả trực tuyến ngay trong mục Đơn hàng của tôi khi sản phẩm còn nguyên tem mác
+              Gửi yêu cầu trả hàng/hoàn tiền trong vòng 7 ngày kể từ khi giao thành công (muốn đổi size/màu vui lòng trả hàng &amp; đặt đơn mới)
             </p>
           </div>
           <div>
@@ -1227,7 +1227,7 @@ const CustomerHome = () => {
 
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
               <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
-                Chính sách đổi trả
+                Chính sách trả hàng
               </button>
               <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size

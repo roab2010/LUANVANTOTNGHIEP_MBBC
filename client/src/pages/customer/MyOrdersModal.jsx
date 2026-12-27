@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getMyOrders, createVnpayPaymentUrl } from '../../services/orderApi';
+import { getMyOrders, createVnpayPaymentUrl, cancelMyOrder } from '../../services/orderApi';
 import { getMyReviews } from '../../services/reviewApi';
 import { getMyReturns } from '../../services/returnApi';
 import { useCart } from '../../context/CartContext';
@@ -62,10 +62,59 @@ const getStatusBadge = (status) => {
   );
 };
 
+const CANCEL_REASONS = [
+  'Đổi ý, không muốn mua nữa',
+  'Muốn thay đổi size / màu sắc sản phẩm',
+  'Thay đổi địa chỉ nhận hàng hoặc thông tin liên hệ',
+  'Muốn áp thêm / đổi mã giảm giá khác',
+];
+
 const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
   const navigate = useNavigate();
   const { showToast, openReturnRequestModal, setIsMyReturnsOpen } = useCart();
   const [payingOrderId, setPayingOrderId] = useState(null);
+  const [confirmCancelOrder, setConfirmCancelOrder] = useState(null);
+  const [cancelReason, setCancelReason] = useState(CANCEL_REASONS[0]);
+  const [cancellingId, setCancellingId] = useState(null);
+  const [cancelError, setCancelError] = useState('');
+
+  const handleOpenCancelModal = (ord) => {
+    setCancelReason(CANCEL_REASONS[0]);
+    setCancelError('');
+    setConfirmCancelOrder(ord);
+  };
+
+  const handleExecuteCancelOrder = async () => {
+    if (!confirmCancelOrder) return;
+    setCancellingId(confirmCancelOrder._id);
+    setCancelError('');
+    try {
+      const res = await cancelMyOrder(confirmCancelOrder._id, {
+        reason: cancelReason.trim() || CANCEL_REASONS[0],
+      });
+      const updatedOrder = res.data?.data?.order;
+      if (updatedOrder) {
+        setOrders((prev) =>
+          prev.map((item) => (item._id === updatedOrder._id ? { ...item, ...updatedOrder } : item))
+        );
+      }
+      showToast(
+        res.data?.message ||
+          (confirmCancelOrder.paymentStatus === 'paid'
+            ? 'Đã hủy đơn hàng. Vui lòng nhập STK để shop hoàn tiền.'
+            : 'Đã hủy đơn hàng thành công')
+      );
+      setConfirmCancelOrder(null);
+    } catch (err) {
+      const errMsg = err.response?.data?.message || 'Không thể hủy đơn hàng';
+      setCancelError(errMsg);
+      showToast(errMsg);
+      // Tự đồng bộ lại danh sách đơn hàng để hiển thị đúng trạng thái mới nhất từ hệ thống
+      fetchOrders();
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   const handlePayWithVnpay = async (ord) => {
     setPayingOrderId(ord._id);
@@ -186,7 +235,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
               title="Xem danh sách yêu cầu đổi trả"
             >
               <span>🔄</span>
-              <span className="hidden sm:inline">Đổi / Trả</span>
+              <span className="hidden sm:inline">Trả hàng</span>
               {totalReturnsCount > 0 && (
                 <span className="bg-red-500 text-white text-[10px] px-1.5 py-0.2 rounded-full font-bold">
                   {totalReturnsCount}
@@ -439,6 +488,28 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                         </div>
                       )}
 
+                    {/* Hiển thị lý do hủy đơn (cho cả COD lẫn VNPay để khách biết nguyên nhân) */}
+                    {ord.status === 'cancelled' && (
+                      <div className="w-full pt-2.5 mt-2 border-t border-neutral-200/80">
+                        <div className="p-2.5 bg-red-50/80 border border-red-200 text-xs space-y-0.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-bold text-red-900 uppercase tracking-wider text-[10px]">
+                              {ord.cancelledBy === 'customer' ? 'Bạn đã hủy đơn hàng này' : 'Đơn hàng đã bị hủy'}
+                            </span>
+                            {ord.cancelledAt && (
+                              <span className="text-[10px] text-red-700">
+                                {formatDate(ord.cancelledAt)}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-red-900">
+                            <span className="font-semibold">Lý do:</span>{' '}
+                            {ord.cancelReason || ord.refundDetails?.reason || 'Đơn hàng đã hủy theo yêu cầu / quy trình xử lý của cửa hàng'}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Khung cung cấp STK & theo dõi hoàn tiền cho đơn đã hủy có thanh toán trước */}
                     <OrderRefundBankBox
                       order={ord}
@@ -450,12 +521,30 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                       }}
                     />
 
+                    {/* Nút tự hủy đơn hàng cho khách khi đơn còn Chờ xác nhận (pending) */}
+                    {ord.status === 'pending' && (
+                      <div className="w-full pt-2.5 mt-2 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] text-neutral-500">
+                          {ord.paymentStatus === 'paid'
+                            ? 'Đơn đã thanh toán VNPay — nếu hủy sẽ tự động chuyển sang Chờ hoàn tiền'
+                            : 'Có thể hủy đơn trước khi shop xác nhận xử lý'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCancelModal(ord)}
+                          className="px-3.5 py-1.5 border border-red-300 bg-white hover:bg-red-50 text-red-700 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                        >
+                          Hủy đơn hàng
+                        </button>
+                      </div>
+                    )}
+
                     {/* Thanh thao tác Đổi / Trả dành cho đơn đã giao thành công */}
                     {ord.status === 'delivered' && (
                       <div className="w-full pt-2.5 mt-2 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2">
                         {returnsMap[ord._id] ? (
                           <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Đổi / Trả:</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Trả hàng:</span>
                             <button
                               type="button"
                               onClick={() => {
@@ -484,7 +573,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                           </div>
                         ) : (
                           <div className="text-[11px] text-neutral-400 italic">
-                            * Hỗ trợ đổi size / trả hàng hoàn tiền
+                            * Hỗ trợ trả hàng &amp; hoàn tiền trong 7 ngày kể từ khi giao thành công (muốn đổi size/màu vui lòng trả hàng rồi đặt đơn mới)
                           </div>
                         )}
 
@@ -497,7 +586,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                             className="px-3.5 py-1.5 bg-neutral-900 hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                           >
                             <span>🔄</span>
-                            <span>{returnsMap[ord._id] ? 'Tạo yêu cầu Đổi / Trả mới' : 'Yêu cầu Đổi / Trả'}</span>
+                            <span>{returnsMap[ord._id] ? 'Tạo yêu cầu Trả hàng mới' : 'Trả hàng & Hoàn tiền'}</span>
                           </button>
                         )}
                       </div>
@@ -520,6 +609,100 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
         </div>
 
       </div>
+      {/* Modal xác nhận hủy đơn hàng khi đang Chờ xác nhận */}
+      {confirmCancelOrder && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            onClick={() => !cancellingId && setConfirmCancelOrder(null)}
+          />
+          <div className="relative bg-white w-full max-w-md border border-neutral-200 shadow-2xl p-6 z-10 animate-scale-in space-y-4">
+            <div className="flex items-start gap-3 pb-3 border-b border-neutral-100">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-[#b91c1c] flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#b91c1c]">
+                  XÁC NHẬN HỦY ĐƠN HÀNG
+                </p>
+                <h4 className="text-sm font-black uppercase tracking-wider text-neutral-900 mt-0.5">
+                  Hủy đơn #{confirmCancelOrder.orderCode}?
+                </h4>
+              </div>
+            </div>
+
+            {cancelError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold leading-relaxed flex items-start gap-2" role="alert">
+                <span className="font-bold shrink-0">⚠</span>
+                <span>{cancelError}</span>
+              </div>
+            )}
+
+            {confirmCancelOrder.paymentStatus === 'paid' && (
+              <div className="p-3 bg-amber-50 border border-amber-200 text-xs text-amber-950 leading-relaxed space-y-1">
+                <p className="font-bold uppercase text-[11px] text-amber-900">
+                  Đơn hàng đã thanh toán {formatPrice(confirmCancelOrder.totalAmount)} qua VNPay
+                </p>
+                <p className="text-[11px]">
+                  Ngay sau khi hủy, đơn sẽ chuyển sang trạng thái <strong>Chờ hoàn tiền</strong> và mở khung nhập <strong>Số tài khoản ngân hàng</strong> ngay bên dưới đơn hàng để shop chuyển khoản hoàn tiền lại cho bạn.
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700">
+                Lý do hủy đơn:
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {CANCEL_REASONS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCancelReason(preset)}
+                    className={`px-2.5 py-1 text-[11px] border transition-colors cursor-pointer ${
+                      cancelReason === preset
+                        ? 'border-black bg-neutral-900 text-white font-semibold'
+                        : 'border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-neutral-400'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value.slice(0, 300))}
+                placeholder="Nhập lý do hủy đơn..."
+                className="w-full text-xs border border-neutral-300 p-2.5 focus:outline-none focus:border-black resize-none"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => setConfirmCancelOrder(null)}
+                className="flex-1 py-2.5 border border-neutral-300 text-neutral-800 hover:border-black hover:bg-neutral-50 text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                GIỮ LẠI ĐƠN
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={handleExecuteCancelOrder}
+                className="flex-1 py-2.5 bg-[#b91c1c] hover:bg-[#991b1b] text-white text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {cancellingId ? 'ĐANG HỦY ĐƠN...' : 'XÁC NHẬN HỦY ĐƠN'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Đóng */}
     </div>
   );
 };

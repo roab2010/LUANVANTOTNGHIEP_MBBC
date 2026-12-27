@@ -357,7 +357,7 @@ const StoreHeader = ({
               <div className="absolute top-full left-0 pt-2 z-50 opacity-0 invisible pointer-events-none -translate-y-1.5 group-hover:opacity-100 group-hover:visible group-hover:pointer-events-auto group-hover:translate-y-0 transition-all duration-200 ease-out">
                 <div className="absolute -top-3 left-0 right-0 h-4 bg-transparent" />
                 <div className="bg-white text-black shadow-[0_12px_35px_rgba(0,0,0,0.12)] border border-neutral-100 py-3.5 px-6 min-w-[240px]">
-                  {['PHÍ SHIP ĐỒNG BỘ GHN', 'CHÍNH SÁCH ĐỔI TRẢ', 'THANH TOÁN & HÓA ĐƠN'].map((sub) => (
+                  {['PHÍ SHIP ĐỒNG BỘ GHN', 'TRẢ HÀNG & HOÀN TIỀN', 'THANH TOÁN & HÓA ĐƠN'].map((sub) => (
                     <button
                       key={sub}
                       type="button"
@@ -502,7 +502,7 @@ const StoreHeader = ({
                           <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
                         </svg>
                       </span>
-                      <span>Yêu cầu đổi / trả hàng</span>
+                      <span>Yêu cầu trả hàng &amp; hoàn tiền</span>
                     </button>
 
                     {user.role === 'admin' && (
@@ -734,7 +734,7 @@ const StoreHeader = ({
                         className="flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50/70 border border-blue-200 rounded text-[11px] font-bold text-blue-700 hover:border-blue-400 transition-colors"
                       >
                         <span className="text-blue-600 text-xs">🔄</span>
-                        <span>Đổi / Trả</span>
+                        <span>Trả hàng</span>
                       </button>
                     </div>
                   </div>

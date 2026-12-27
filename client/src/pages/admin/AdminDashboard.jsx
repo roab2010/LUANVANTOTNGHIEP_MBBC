@@ -5,6 +5,7 @@ import { getWarehouseStats } from '../../services/warehouseApi';
 import { getOrders } from '../../services/orderApi';
 import { getProducts } from '../../services/productApi';
 import { getAdminReviews, moderateReview } from '../../services/reviewApi';
+import { getAdminReturns } from '../../services/returnApi';
 import { getAdminPromotionStatistics } from '../../services/promotionApi';
 import StarRatingDisplay from '../../components/common/StarRatingDisplay';
 import ReviewDetailModal from './reviews/ReviewDetailModal';
@@ -140,6 +141,7 @@ const systemModules = [
   { name: 'Danh mục', icon: FolderIcon, desc: 'Phân loại nhóm mặt hàng', path: '/admin/categories', color: 'bg-blue-50 text-blue-600' },
   { name: 'Nhà cung cấp', icon: TruckIcon, desc: 'Đối tác & lịch sử nhập', path: '/admin/suppliers', color: 'bg-amber-50 text-amber-600' },
   { name: 'Đơn hàng', icon: ShoppingBagIcon, desc: 'Theo dõi & xử lý đơn đặt', path: '/admin/orders', color: 'bg-violet-50 text-violet-600' },
+  { name: 'Trả hàng & Hoàn tiền', icon: RefreshIcon, desc: 'Kiểm tra hàng hoàn & hoàn tiền', path: '/admin/returns', color: 'bg-indigo-50 text-indigo-600' },
   { name: 'Khuyến mãi', icon: TicketIcon, desc: 'Voucher & giảm giá tự động', path: '/admin/promotions', color: 'bg-red-50 text-red-600' },
   { name: 'Đánh giá SP', icon: StarIcon, desc: 'Kiểm duyệt & phản hồi khách', path: '/admin/reviews', color: 'bg-amber-50 text-amber-500' },
   { name: 'Khách hàng', icon: UsersIcon, desc: 'Tài khoản khách hàng', path: '/admin/customers', color: 'bg-rose-50 text-rose-600' },
@@ -162,6 +164,7 @@ const AdminDashboard = () => {
   const [recentOrders, setRecentOrders] = useState([]);
   const [lowStockList, setLowStockList] = useState([]);
   const [reviewStats, setReviewStats] = useState(null);
+  const [pendingReturnsCount, setPendingReturnsCount] = useState(0);
   const [promoStats, setPromoStats] = useState(null);
   const [approvingId, setApprovingId] = useState(null);
   const [selectedReviewForModal, setSelectedReviewForModal] = useState(null);
@@ -170,7 +173,7 @@ const AdminDashboard = () => {
     setLoading(true);
     setError('');
     try {
-      const [ovRes, whRes, chartRes, ordersRes, lowStockRes, revRes, promoRes] = await Promise.all([
+      const [ovRes, whRes, chartRes, ordersRes, lowStockRes, revRes, promoRes, retRes] = await Promise.all([
         getOverviewStats(),
         getWarehouseStats(),
         getRevenueChart(),
@@ -178,6 +181,7 @@ const AdminDashboard = () => {
         getProducts({ stockStatus: 'low_stock', limit: 4 }),
         getAdminReviews({ limit: 4 }),
         getAdminPromotionStatistics(),
+        getAdminReturns({ status: 'PENDING', limit: 1 }),
       ]);
 
       setOverview(ovRes.data?.data || null);
@@ -187,6 +191,8 @@ const AdminDashboard = () => {
       setLowStockList(lowStockRes.data?.data?.products || []);
       setReviewStats(revRes.data?.data || null);
       setPromoStats(promoRes.data?.data || null);
+      const retData = retRes.data?.data;
+      setPendingReturnsCount(retData?.counts?.PENDING ?? retData?.pagination?.total ?? 0);
     } catch (err) {
       console.error('Lỗi tải dữ liệu Dashboard:', err);
       setError(err.response?.data?.message || 'Không thể kết nối đến server để tải dữ liệu thống kê');
@@ -261,6 +267,68 @@ const AdminDashboard = () => {
       {error && (
         <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-sm">
           {error}
+        </div>
+      )}
+
+      {/* Pending Order Refunds Alert Banner (Đơn hủy đã thanh toán VNPay chờ hoàn tiền) */}
+      {!loading && overview?.refundPendingCount > 0 && (
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-[var(--radius-md)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+              <CurrencyIcon />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-rose-950">
+                  Có {overview.refundPendingCount} đơn hàng đã hủy đang chờ hoàn tiền ({formatCurrency(overview.refundPendingAmount)})
+                </h2>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-200 text-rose-900 animate-pulse">
+                  Cần xử lý
+                </span>
+              </div>
+              <p className="text-xs text-rose-800 mt-0.5">
+                Đơn hàng đã thanh toán trước qua VNPay bị hủy. Vui lòng kiểm tra STK khách gửi, chuyển khoản hoàn tiền và xác nhận mã giao dịch.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/orders?paymentStatus=refund_pending"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors shrink-0"
+          >
+            <span>Xử lý hoàn tiền ngay</span>
+            <ArrowRightIcon />
+          </Link>
+        </div>
+      )}
+
+      {/* Pending Return Requests Alert Banner */}
+      {!loading && pendingReturnsCount > 0 && (
+        <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-[var(--radius-md)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
+              <RefreshIcon />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold text-indigo-950">
+                  Có {pendingReturnsCount} yêu cầu trả hàng &amp; hoàn tiền mới đang chờ duyệt
+                </h2>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-200 text-indigo-900 animate-pulse">
+                  Cần xử lý
+                </span>
+              </div>
+              <p className="text-xs text-indigo-800 mt-0.5">
+                Khách hàng vừa gửi phiếu yêu cầu trả hàng &amp; hoàn tiền. Vui lòng kiểm tra và phản hồi cho khách.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/admin/returns?status=PENDING"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors shrink-0"
+          >
+            <span>Xử lý trả hàng ngay</span>
+            <ArrowRightIcon />
+          </Link>
         </div>
       )}
 

@@ -1294,7 +1294,7 @@ const StoreModals = ({ onOrderCompleted }) => {
       {/* TOAST THÔNG BÁO GÓC DƯỚI BÊN TRÁI */}
       {/* ========================================================= */}
       {toastMessage && (
-        <div className="fixed bottom-6 left-6 z-60 bg-black text-white px-5 py-3 shadow-2xl flex items-center gap-3 border border-neutral-800 animate-slide-up font-['Montserrat',sans-serif]">
+        <div className="fixed bottom-6 left-6 z-[200] bg-black text-white px-5 py-3 shadow-2xl flex items-center gap-3 border border-neutral-800 animate-slide-up font-['Montserrat',sans-serif]">
           <div className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
           <span className="text-xs font-medium tracking-wide">{toastMessage}</span>
         </div>

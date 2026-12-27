@@ -213,6 +213,24 @@ const orderSchema = new mongoose.Schema(
       enum: ['pending', 'processing', 'shipping', 'delivered', 'cancelled'],
       default: 'pending',
     },
+    deliveredAt: {
+      type: Date,
+      default: null,
+    },
+    cancelReason: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    cancelledBy: {
+      type: String,
+      enum: ['', 'customer', 'admin'],
+      default: '',
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
+    },
     notes: {
       type: String,
       default: '',

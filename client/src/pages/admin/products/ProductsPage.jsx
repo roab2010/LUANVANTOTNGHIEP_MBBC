@@ -337,11 +337,18 @@ const ProductsPage = () => {
                 const totalCostVal = (product.stock || 0) * (product.costPrice || 0);
 
                 return (
-                  <tr key={product._id}>
+                  <tr
+                    key={product._id}
+                    onClick={() => {
+                      if (window.getSelection()?.toString()) return;
+                      setSelectedDetailProduct(product);
+                    }}
+                    className="cursor-pointer hover:bg-gray-50/80 transition-colors"
+                    title="Bấm vào sản phẩm để xem chi tiết & lịch sử kho"
+                  >
                     <td>
                       <div
-                        onClick={() => setSelectedDetailProduct(product)}
-                        className="w-11 h-11 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:opacity-85 transition-opacity"
+                        className="w-11 h-11 rounded-lg bg-gray-50 border border-gray-100 flex items-center justify-center overflow-hidden shrink-0 hover:opacity-85 transition-opacity"
                         title="Xem chi tiết & lịch sử kho"
                       >
                         {product.image ? (
@@ -355,7 +362,10 @@ const ProductsPage = () => {
                       <div>
                         <button
                           type="button"
-                          onClick={() => setSelectedDetailProduct(product)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedDetailProduct(product);
+                          }}
                           className="font-semibold text-gray-900 text-left hover:text-primary-600 transition-colors cursor-pointer block"
                           title="Xem chi tiết & lịch sử kho"
                         >
@@ -423,7 +433,10 @@ const ProductsPage = () => {
                       </span>
                     </td>
                     <td>
-                      <div className="flex items-center justify-end gap-1.5">
+                      <div
+                        className="flex items-center justify-end gap-1.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {/* Nút Xem chi tiết */}
                         <button
                           onClick={() => setSelectedDetailProduct(product)}

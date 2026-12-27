@@ -1155,7 +1155,7 @@ const ProductDetailPage = () => {
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 bg-[#b91c1c] rounded-full shrink-0" />
-                <span>ĐỔI SIZE 30 NGÀY TẬN NƠI</span>
+                <span>TRẢ HÀNG &amp; HOÀN TIỀN 7 NGÀY</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="w-1.5 h-1.5 bg-[#b91c1c] rounded-full shrink-0" />
@@ -1220,14 +1220,15 @@ const ProductDetailPage = () => {
                   onClick={() => toggleAccordion('shipping')}
                   className="w-full flex items-center justify-between py-2 text-left text-xs font-bold uppercase tracking-[0.18em] text-neutral-900 hover:text-neutral-600 transition-colors"
                 >
-                  <span>CHÍNH SÁCH VẬN CHUYỂN & ĐỔI TRẢ</span>
+                  <span>CHÍNH SÁCH VẬN CHUYỂN &amp; TRẢ HÀNG</span>
                   <span className="font-mono text-sm">{openAccordion === 'shipping' ? '−' : '+'}</span>
                 </button>
                 {openAccordion === 'shipping' && (
                   <div className="pt-2 pb-3 text-xs text-neutral-600 leading-relaxed space-y-2">
                     <p>• Thời gian vận chuyển toàn quốc từ 2 đến 4 ngày làm việc.</p>
                     <p>• Quý khách có quyền mở bưu phẩm đồng kiểm ngoại quan trước khi thanh toán cho bưu tá.</p>
-                    <p>• Hỗ trợ đổi size linh hoạt trong vòng 30 ngày (sản phẩm còn nguyên tem tag, chưa qua sử dụng hoặc giặt tẩy).</p>
+                    <p>• Hỗ trợ trả hàng &amp; hoàn tiền trong vòng 7 ngày kể từ ngày giao hàng thành công nếu sản phẩm lỗi hoặc chưa ưng ý (còn nguyên tem tag, chưa qua sử dụng hoặc giặt tẩy).</p>
+                    <p>• Nếu muốn đổi size hoặc màu sắc khác, quý khách vui lòng thực hiện trả hàng/hoàn tiền rồi đặt đơn hàng mới.</p>
                   </div>
                 )}
               </div>
@@ -1483,7 +1484,7 @@ const ProductDetailPage = () => {
             </div>
             <div className="flex items-center gap-6 text-neutral-400 font-bold uppercase text-[11px] tracking-wider">
               <button type="button" onClick={() => setActiveFooterModal('returnPolicy')} className="hover:text-white transition-colors cursor-pointer">
-                Chính sách đổi trả
+                Chính sách trả hàng
               </button>
               <button type="button" onClick={() => setActiveFooterModal('size')} className="hover:text-white transition-colors cursor-pointer">
                 Hướng dẫn size

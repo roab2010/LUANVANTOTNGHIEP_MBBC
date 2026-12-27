@@ -126,10 +126,10 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
         <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 bg-neutral-900 text-white shrink-0">
           <div>
             <h3 className="text-sm sm:text-base font-black tracking-widest uppercase">
-              YÊU CẦU ĐỔI / TRẢ CỦA TÔI
+              TRẢ HÀNG &amp; HOÀN TIỀN CỦA TÔI
             </h3>
             <p className="text-[11px] text-neutral-400 mt-0.5">
-              Theo dõi tiến độ duyệt đổi size, đổi mẫu và hoàn tiền
+              Theo dõi tiến độ duyệt trả hàng, kiểm tra kho và hoàn tiền
             </p>
           </div>
 
@@ -177,10 +177,10 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
                 📦
               </div>
               <h4 className="text-sm font-black uppercase tracking-wider text-neutral-900 mb-2">
-                BẠN CHƯA CÓ YÊU CẦU ĐỔI TRẢ NÀO
+                BẠN CHƯA CÓ YÊU CẦU TRẢ HÀNG NÀO
               </h4>
               <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-                Nếu sản phẩm đã nhận gặp lỗi hoặc không vừa size, bạn có thể tạo yêu cầu đổi/trả trực tiếp tại phần "Đơn hàng của tôi".
+                Nếu sản phẩm đã nhận gặp lỗi hoặc muốn đổi size/màu khác, bạn có thể tạo yêu cầu Trả hàng &amp; Hoàn tiền tại mục &quot;Đơn hàng của tôi&quot; rồi đặt đơn mới.
               </p>
             </div>
           ) : (
@@ -291,12 +291,20 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
                   </div>
                 )}
 
-                {/* Nếu là Trả hàng -> Hiện thông tin STK hoàn tiền */}
+                {/* Nếu là Trả hàng -> Hiện thông tin STK hoàn tiền & mã GD hoàn nếu đã xong */}
                 {ret.requestType === 'RETURN' && ret.bankInfo?.accountNumber && (
                   <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded text-xs flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[11px] text-emerald-800">
-                      <span className="font-bold uppercase">Tài khoản nhận tiền hoàn:</span>{' '}
-                      {ret.bankInfo.bankName} - <b>{ret.bankInfo.accountNumber}</b> ({ret.bankInfo.accountHolder})
+                    <div className="text-[11px] text-emerald-800 space-y-0.5">
+                      <div>
+                        <span className="font-bold uppercase">Tài khoản nhận tiền hoàn:</span>{' '}
+                        {ret.bankInfo.bankName} - <b>{ret.bankInfo.accountNumber}</b> ({ret.bankInfo.accountHolder})
+                      </div>
+                      {ret.refundTransactionCode && (
+                        <div>
+                          <span className="font-bold uppercase">Mã GD hoàn tiền:</span>{' '}
+                          <span className="font-mono font-bold text-emerald-900">{ret.refundTransactionCode}</span>
+                        </div>
+                      )}
                     </div>
                     <div className="font-mono text-xs font-bold text-emerald-900">
                       Hoàn: {formatPrice(ret.refundAmount)}

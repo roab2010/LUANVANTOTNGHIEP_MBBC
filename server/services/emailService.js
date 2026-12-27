@@ -515,6 +515,170 @@ const sendRefundCompletedEmail = async ({
   }
 };
 
+const sendReturnStatusEmail = async ({
+  toEmail,
+  fullName,
+  returnCode,
+  orderCode,
+  requestType = 'RETURN',
+  status,
+  adminNote = '',
+  rejectReason = '',
+  refundAmount = 0,
+  bankInfo = {},
+  refundTransactionCode = '',
+}) => {
+  try {
+    if (!process.env.SMTP_PASS) {
+      console.warn(`[EMAIL] Chưa cấu hình SMTP_PASS. Bỏ qua gửi email đổi/trả tới: ${toEmail}`);
+      return { success: false, error: 'Chưa cấu hình SMTP_PASS' };
+    }
+
+    const logoHtml = `<img src="${MBBC_LOGO_URL}" alt="MBBC Logo" width="135" style="width: 135px; max-width: 100%; height: auto; display: block; margin: 0 auto;" />`;
+    const safeName = escapeHtml(fullName || 'Quý khách');
+    const safeReturnCode = escapeHtml(returnCode);
+    const safeOrderCode = escapeHtml(orderCode || '');
+    const safeAdminNote = escapeHtml(adminNote);
+    const safeRejectReason = escapeHtml(rejectReason);
+    const isReturnMoney = requestType === 'RETURN';
+    const typeLabel = isReturnMoney ? 'Trả hàng & Hoàn tiền' : 'Trả hàng / Đổi mẫu';
+
+    const statusConfigMap = {
+      APPROVED: {
+        badge: '✓ ĐÃ DUYỆT YÊU CẦU',
+        badgeBg: '#eff6ff',
+        badgeBorder: '#bfdbfe',
+        badgeColor: '#1d4ed8',
+        subject: `[MBBC] Phiếu ${returnCode} (${typeLabel}) đã được duyệt`,
+        heading: `Phiếu #${safeReturnCode} đã được đồng ý`,
+        intro: `M.B.B.C Store đã duyệt yêu cầu <strong>${typeLabel}</strong> cho đơn hàng <strong>#${safeOrderCode}</strong>. Vui lòng xem hướng dẫn gửi hàng bên dưới.`,
+      },
+      PROCESSING: {
+        badge: 'ĐANG KIỂM TRA KHO',
+        badgeBg: '#eef2ff',
+        badgeBorder: '#c7d2fe',
+        badgeColor: '#4338ca',
+        subject: `[MBBC] Kho đã nhận hàng hoàn về cho phiếu ${returnCode}`,
+        heading: `Đã nhận hàng về kho — Phiếu #${safeReturnCode}`,
+        intro: `Kho M.B.B.C đã tiếp nhận sản phẩm bạn gửi về cho đơn hàng <strong>#${safeOrderCode}</strong> và đang tiến hành kiểm tra tình trạng ngoại quan / tem mác.`,
+      },
+      COMPLETED: {
+        badge: '✓ ĐÃ HOÀN TẤT TRẢ HÀNG & HOÀN TIỀN',
+        badgeBg: '#ecfdf5',
+        badgeBorder: '#a7f3d0',
+        badgeColor: '#065f46',
+        subject: `[MBBC] Hoàn tất xử lý phiếu ${returnCode} (${typeLabel})`,
+        heading: `Hoàn tất phiếu #${safeReturnCode}`,
+        intro: isReturnMoney
+          ? `Yêu cầu trả hàng cho đơn <strong>#${safeOrderCode}</strong> đã được xử lý hoàn tất. M.B.B.C đã chuyển khoản hoàn tiền theo thông tin bạn đã cung cấp.`
+          : `Yêu cầu trả hàng cho đơn <strong>#${safeOrderCode}</strong> đã được xử lý hoàn tất.`,
+      },
+      REJECTED: {
+        badge: 'TỪ CHỐI YÊU CẦU',
+        badgeBg: '#fef2f2',
+        badgeBorder: '#fecaca',
+        badgeColor: '#b91c1c',
+        subject: `[MBBC] Thông báo kết quả phiếu ${returnCode}`,
+        heading: `Phiếu #${safeReturnCode} chưa được duyệt`,
+        intro: `Rất tiếc, yêu cầu <strong>${typeLabel}</strong> cho đơn hàng <strong>#${safeOrderCode}</strong> không đủ điều kiện áp dụng theo chính sách cửa hàng.`,
+      },
+    };
+
+    const cfg = statusConfigMap[status];
+    if (!cfg) return { success: false, error: 'Trạng thái không cần gửi mail' };
+
+    const refundHtml =
+      isReturnMoney && (status === 'COMPLETED' || status === 'APPROVED') && refundAmount > 0
+        ? `
+          <div style="background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; font-size: 13px; color: #065f46; line-height: 1.7;">
+            <div>Số tiền ${status === 'COMPLETED' ? 'đã hoàn' : 'dự kiến hoàn'}: <strong style="font-size: 15px;">${formatVnd(refundAmount)}</strong></div>
+            ${bankInfo?.bankName ? `<div>Ngân hàng: <strong>${escapeHtml(bankInfo.bankName)}</strong></div>` : ''}
+            ${bankInfo?.accountNumber ? `<div>Số tài khoản: <strong style="font-family: monospace;">${escapeHtml(bankInfo.accountNumber)}</strong> (${escapeHtml(bankInfo.accountHolder || '')})</div>` : ''}
+            ${refundTransactionCode ? `<div>Mã giao dịch chuyển khoản: <strong style="font-family: monospace;">${escapeHtml(refundTransactionCode)}</strong></div>` : ''}
+          </div>
+        `
+        : '';
+
+    const noteHtml = safeAdminNote
+      ? `
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; font-size: 13px; color: #334155; line-height: 1.6;">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">Ghi chú / Hướng dẫn từ M.B.B.C Store:</div>
+          <div>${safeAdminNote}</div>
+        </div>
+      `
+      : '';
+
+    const rejectHtml =
+      status === 'REJECTED' && safeRejectReason
+        ? `
+          <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; font-size: 13px; color: #991b1b; line-height: 1.6;">
+            <div style="font-weight: 700; margin-bottom: 4px;">Lý do từ chối:</div>
+            <div>${safeRejectReason}</div>
+          </div>
+        `
+        : '';
+
+    const mailOptions = {
+      from: getFromAddress(),
+      to: toEmail,
+      subject: cfg.subject,
+      text: `Xin chào ${fullName || 'Quý khách'},\n\nPhiếu ${returnCode} (${typeLabel} - Đơn #${orderCode}) đã chuyển sang trạng thái: ${cfg.badge}.${adminNote ? `\nHướng dẫn/Ghi chú: ${adminNote}` : ''}${rejectReason ? `\nLý do từ chối: ${rejectReason}` : ''}\n\nTrân trọng,\nĐội ngũ M.B.B.C`,
+      html: `
+        <!DOCTYPE html>
+        <html>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+        <body style="margin: 0; padding: 24px 0; background-color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <table width="100%" border="0" cellspacing="0" cellpadding="0">
+            <tr>
+              <td align="center">
+                <div style="max-width: 520px; width: 100%; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.05);">
+                  <div style="background: #000000; padding: 26px 24px 20px; text-align: center;">
+                    ${logoHtml}
+                    <div style="color: #ffffff; font-size: 13px; font-weight: 800; letter-spacing: 2px; margin-top: 10px; text-transform: uppercase;">
+                      M.B.B.C CLOTHING STORE
+                    </div>
+                  </div>
+                  <div style="padding: 32px 28px 26px; text-align: left;">
+                    <div style="text-align: center; margin-bottom: 18px;">
+                      <span style="display: inline-block; background: ${cfg.badgeBg}; border: 1px solid ${cfg.badgeBorder}; color: ${cfg.badgeColor}; font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 20px;">
+                        ${cfg.badge}
+                      </span>
+                    </div>
+                    <h2 style="color: #111827; font-size: 20px; font-weight: 800; margin: 0 0 12px; text-align: center;">
+                      ${cfg.heading}
+                    </h2>
+                    <p style="color: #4b5563; font-size: 14px; line-height: 1.6; margin: 0 0 18px;">
+                      Xin chào <strong style="color: #111827;">${safeName}</strong>,<br>
+                      ${cfg.intro}
+                    </p>
+                    ${refundHtml}
+                    ${noteHtml}
+                    ${rejectHtml}
+                    <p style="color: #6b7280; font-size: 12px; margin: 0; text-align: center;">
+                      Bạn có thể theo dõi chi tiết tiến độ xử lý tại mục <strong>Yêu cầu đổi / trả hàng</strong> trên website M.B.B.C.
+                    </p>
+                  </div>
+                  <div style="background: #fafafa; border-top: 1px solid #f3f4f6; padding: 18px 24px; text-align: center;">
+                    <p style="color: #6b7280; font-size: 12px; font-weight: 600; margin: 0;">M.B.B.C - Made By Bảo Cường</p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </body>
+        </html>
+      `,
+    };
+
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[EMAIL] Đã gửi email cập nhật phiếu đổi/trả ${returnCode} (${status}) tới: ${toEmail}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error(`[EMAIL] Lỗi gửi email đổi/trả ${returnCode} tới ${toEmail}:`, err.message);
+    return { success: false, error: err.message };
+  }
+};
+
 module.exports = {
   transporter,
   verifyConnection,
@@ -522,4 +686,5 @@ module.exports = {
   sendOrderConfirmationEmail,
   sendOrderCancelledRefundPendingEmail,
   sendRefundCompletedEmail,
+  sendReturnStatusEmail,
 };

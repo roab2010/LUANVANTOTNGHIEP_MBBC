@@ -6,6 +6,7 @@ const {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  cancelMyOrder,
   deleteOrder,
 } = require('../controllers/orderController');
 const {
@@ -24,7 +25,10 @@ router.get('/my-orders', authenticateToken, getMyOrders);
 // 3. Xem chi tiết đơn hàng (Admin hoặc chính khách hàng sở hữu đơn)
 router.get('/:id', authenticateToken, getOrderById);
 
-// 3b. Khách hàng hoặc Admin gửi/cập nhật thông tin tài khoản nhận hoàn tiền
+// 3b. Khách hàng tự hủy đơn khi còn ở trạng thái Chờ xác nhận
+router.put('/:id/cancel', authenticateToken, cancelMyOrder);
+
+// 3c. Khách hàng hoặc Admin gửi/cập nhật thông tin tài khoản nhận hoàn tiền
 router.put('/:id/refund-bank-info', authenticateToken, submitRefundBankInfo);
 
 // 4. Các routes dành riêng cho Quản trị viên (Admin)

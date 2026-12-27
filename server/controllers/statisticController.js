@@ -1,6 +1,7 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const User = require('../models/User');
+const ReturnRequest = require('../models/ReturnRequest');
 
 // ============================================
 // TỔNG QUAN THỐNG KÊ - GET /api/statistics/overview
@@ -15,11 +16,13 @@ const getOverviewStats = async (req, res) => {
       totalCustomers,
       totalProducts,
       todayOrders,
+      completedReturns,
     ] = await Promise.all([
       Order.find({}, 'totalAmount status paymentStatus createdAt'),
       User.countDocuments({ role: 'customer' }),
       Product.countDocuments({}),
       Order.find({ createdAt: { $gte: today } }, 'totalAmount status'),
+      ReturnRequest.find({ status: 'COMPLETED', requestType: 'RETURN' }, 'refundAmount refundedAt updatedAt'),
     ]);
 
     let totalRevenue = 0;
@@ -54,6 +57,20 @@ const getOverviewStats = async (req, res) => {
         todayRevenue += o.totalAmount || 0;
       }
     });
+
+    let totalReturnedRefund = 0;
+    let todayReturnedRefund = 0;
+    completedReturns.forEach((ret) => {
+      const amount = ret.refundAmount || 0;
+      totalReturnedRefund += amount;
+      const refundDate = ret.refundedAt || ret.updatedAt;
+      if (refundDate && new Date(refundDate) >= today) {
+        todayReturnedRefund += amount;
+      }
+    });
+
+    totalRevenue = Math.max(0, totalRevenue - totalReturnedRefund);
+    todayRevenue = Math.max(0, todayRevenue - todayReturnedRefund);
 
     res.json({
       success: true,
@@ -97,14 +114,27 @@ const getRevenueChart = async (req, res) => {
       const end = new Date(start);
       end.setHours(23, 59, 59, 999);
 
-      const dayOrders = await Order.find({
-        createdAt: { $gte: start, $lte: end },
-        status: { $ne: 'cancelled' },
-      });
+      const [dayOrders, dayReturns] = await Promise.all([
+        Order.find({
+          createdAt: { $gte: start, $lte: end },
+          status: { $ne: 'cancelled' },
+        }),
+        ReturnRequest.find({
+          status: 'COMPLETED',
+          requestType: 'RETURN',
+          $or: [
+            { refundedAt: { $gte: start, $lte: end } },
+            { refundedAt: null, updatedAt: { $gte: start, $lte: end } },
+          ],
+        }, 'refundAmount'),
+      ]);
 
-      const dayRevenue = dayOrders.reduce((sum, o) => {
+      const grossDayRevenue = dayOrders.reduce((sum, o) => {
         return sum + (o.status === 'delivered' ? o.totalAmount : 0);
       }, 0);
+
+      const dayRefundTotal = dayReturns.reduce((sum, r) => sum + (r.refundAmount || 0), 0);
+      const dayRevenue = Math.max(0, grossDayRevenue - dayRefundTotal);
 
       const label = `${start.getDate()}/${start.getMonth() + 1}`;
       result.push({

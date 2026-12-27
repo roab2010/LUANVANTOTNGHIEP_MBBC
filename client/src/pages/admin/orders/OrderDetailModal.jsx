@@ -55,6 +55,13 @@ const ALLOWED_ORDER_TRANSITIONS = {
   cancelled: [],
 };
 
+const ADMIN_CANCEL_PRESETS = [
+  'Hết hàng / thiếu số lượng tồn kho thực tế',
+  'Không liên hệ được khách hàng để xác nhận / giao hàng',
+  'Khách hàng liên hệ yêu cầu hủy đơn',
+  'Thông tin người nhận / địa chỉ giao hàng không hợp lệ',
+];
+
 const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
   const [orderData, setOrderData] = useState(order);
   const [loading, setLoading] = useState(false);
@@ -64,6 +71,9 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
 
   useEffect(() => {
     setOrderData(order);
+    setShowCancelPrompt(false);
+    setCancelReason('');
+    setError('');
   }, [order]);
 
   const currentStatus = orderData.status;
@@ -81,10 +91,15 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
   };
 
   const handleUpdateStatus = async (newStatus, extraPayload = {}) => {
-    // Nếu bấm Hủy đơn cho đơn đã thanh toán -> mở bước xác nhận nhập lý do
-    if (newStatus === 'cancelled' && paymentStatus === 'paid' && !extraPayload.confirmedCancel) {
+    // Mọi thao tác Hủy đơn của Admin (cả COD lẫn VNPay) đều bắt buộc xác nhận & nhập lý do hủy
+    if (newStatus === 'cancelled' && !extraPayload.confirmedCancel) {
       setShowCancelPrompt(true);
       setError('');
+      return;
+    }
+
+    if (newStatus === 'cancelled' && (!extraPayload.cancelReason || extraPayload.cancelReason.trim().length < 3)) {
+      setError('Vui lòng nhập lý do hủy đơn (tối thiểu 3 ký tự) để khách hàng nắm rõ thông tin.');
       return;
     }
 
@@ -114,26 +129,6 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
     }
   };
 
-  const handlePaymentToggle = async () => {
-    if (paymentStatus === 'refund_pending' || paymentStatus === 'refunded') return;
-    const nextPay = paymentStatus === 'paid' ? 'unpaid' : 'paid';
-    setLoading(true);
-    setError('');
-    try {
-      const res = await updateOrderStatus(orderData._id, {
-        status: currentStatus,
-        paymentStatus: nextPay,
-      });
-      const updated = res.data?.data?.order;
-      applyOrderUpdate(updated || { ...orderData, paymentStatus: nextPay });
-    } catch (err) {
-      const msg = err.response?.data?.message || 'Cập nhật thanh toán thất bại';
-      setError(msg);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const itemsSubtotal =
     orderData.subtotal ||
     orderData.items?.reduce((s, it) => s + (it.total || it.price * it.quantity), 0) ||
@@ -141,7 +136,7 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/30 animate-fade-in" onClick={() => !loading && onClose()} />
+      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" onClick={() => !loading && onClose()} />
 
       <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-scale-in">
         {/* Header */}
@@ -199,19 +194,6 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                 <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${payMeta.modalBadge}`}>
                   {payMeta.label}
                 </span>
-                {orderData.paymentMethod !== 'vnpay' &&
-                  paymentStatus !== 'refund_pending' &&
-                  paymentStatus !== 'refunded' &&
-                  !isTerminalOrderStatus && (
-                    <button
-                      type="button"
-                      onClick={handlePaymentToggle}
-                      disabled={loading}
-                      className="text-xs text-primary-600 underline hover:text-primary-800 ml-1"
-                    >
-                      Đổi
-                    </button>
-                  )}
               </div>
               {orderData.paymentDetails?.transactionNo && (
                 <p className="text-xs text-gray-500 mt-1">
@@ -349,27 +331,64 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
             </div>
           </div>
 
-          {/* Hộp xác nhận hủy đơn đã thanh toán */}
+          {/* Hiển thị lý do hủy nếu đơn đã hủy */}
+          {currentStatus === 'cancelled' && (orderData.cancelReason || orderData.refundDetails?.reason) && (
+            <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-red-900 uppercase tracking-wider text-[11px]">
+                  Thông tin hủy đơn hàng
+                </span>
+                <span className="text-[11px] text-red-700">
+                  {orderData.cancelledBy === 'customer' ? 'Khách hàng tự hủy' : 'Quản trị viên hủy'}
+                  {orderData.cancelledAt ? ` • ${formatDate(orderData.cancelledAt)}` : ''}
+                </span>
+              </div>
+              <p className="text-red-900">
+                <span className="font-semibold">Lý do:</span> {orderData.cancelReason || orderData.refundDetails?.reason}
+              </p>
+            </div>
+          )}
+
+          {/* Hộp xác nhận hủy đơn bắt buộc nhập lý do (áp dụng cho cả COD lẫn VNPay) */}
           {showCancelPrompt && (
             <div className="p-4 bg-red-50 border border-red-200 rounded-xl space-y-3 animate-slide-down">
               <div>
                 <p className="text-sm font-bold text-red-900">
-                  Xác nhận hủy đơn hàng đã thanh toán ({formatPrice(orderData.totalAmount)})
+                  {paymentStatus === 'paid'
+                    ? `Xác nhận hủy đơn hàng đã thanh toán (${formatPrice(orderData.totalAmount)})`
+                    : `Xác nhận hủy đơn hàng #${orderData.orderCode}`}
                 </p>
                 <p className="text-xs text-red-800 mt-1">
-                  Đơn hàng sẽ chuyển sang trạng thái <strong>Đã hủy</strong> và <strong>Chờ hoàn tiền</strong>.
-                  Hệ thống sẽ hoàn tồn kho, hoàn lượt voucher và gửi email nhắc khách cung cấp tài khoản ngân hàng nhận tiền hoàn.
+                  {paymentStatus === 'paid'
+                    ? 'Đơn hàng sẽ chuyển sang trạng thái Đã hủy và Chờ hoàn tiền. Hệ thống sẽ hoàn tồn kho, hoàn lượt voucher và gửi email nhắc khách nhập STK nhận tiền hoàn.'
+                    : 'Đơn hàng sẽ chuyển sang trạng thái Đã hủy (không thể khôi phục), tự động hoàn tồn kho và hoàn lượt voucher. Khách hàng sẽ nhìn thấy lý do hủy này.'}
                 </p>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-red-900 mb-1">
-                  Lý do hủy đơn (hiển thị cho khách hàng)
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-red-900">
+                  Lý do hủy đơn <span className="text-red-600">*</span> (hiển thị cho khách hàng)
                 </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {ADMIN_CANCEL_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setCancelReason(preset)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] border transition-colors ${
+                        cancelReason === preset
+                          ? 'bg-red-600 text-white border-red-600 font-semibold'
+                          : 'bg-white text-red-900 border-red-200 hover:border-red-400'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
                 <input
                   type="text"
                   value={cancelReason}
                   onChange={(e) => setCancelReason(e.target.value)}
-                  placeholder="VD: Hết hàng tồn kho / Khách yêu cầu hủy đơn..."
+                  placeholder="Nhập lý do hủy (tối thiểu 3 ký tự)..."
                   className="w-full h-9 px-3 bg-white border border-red-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:border-red-500"
                 />
               </div>
@@ -396,7 +415,11 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                   }
                   className="h-8 px-4 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg disabled:opacity-60"
                 >
-                  {loading ? 'Đang hủy...' : 'Xác nhận hủy & Chờ hoàn tiền'}
+                  {loading
+                    ? 'Đang hủy...'
+                    : paymentStatus === 'paid'
+                      ? 'Xác nhận hủy & Chờ hoàn tiền'
+                      : 'Xác nhận hủy đơn'}
                 </button>
               </div>
             </div>

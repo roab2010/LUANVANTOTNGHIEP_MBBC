@@ -42,7 +42,7 @@ const getOrders = async (req, res) => {
 
     const [orders, total, refundPendingCount] = await Promise.all([
       Order.find(filter)
-        .populate('items.product', 'name image images')
+        .populate('items.product', 'name image images variants stock')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum),
@@ -92,7 +92,7 @@ const getMyOrders = async (req, res) => {
 
     const [orders, total] = await Promise.all([
       Order.find(filter)
-        .populate('items.product', 'name image images')
+        .populate('items.product', 'name image images variants stock')
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limitNum)
@@ -168,7 +168,7 @@ const getMyOrders = async (req, res) => {
 // ============================================
 const getOrderById = async (req, res) => {
   try {
-    const order = await Order.findById(req.params.id).populate('items.product', 'name image images');
+    const order = await Order.findById(req.params.id).populate('items.product', 'name image images variants stock');
     if (!order) {
       return res.status(404).json({
         success: false,
@@ -641,7 +641,7 @@ const updateOrderStatus = async (req, res) => {
   try {
     const { status, paymentStatus, cancelReason } = req.body;
 
-    const order = await Order.findById(req.params.id).populate('items.product', 'name image images');
+    const order = await Order.findById(req.params.id).populate('items.product', 'name image images variants stock');
     if (!order) {
       return res.status(404).json({
         success: false,
@@ -724,45 +724,20 @@ const updateOrderStatus = async (req, res) => {
     let shouldSendRefundPendingEmail = false;
     const trimmedCancelReason = String(cancelReason || '').trim().slice(0, 500);
 
-    // Nếu đơn hàng bị hủy -> hoàn lại số lượng tồn kho cho các sản phẩm
-    if (status === 'cancelled' && oldStatus !== 'cancelled') {
-      for (const item of order.items) {
-        if (item.product) {
-          const prodId = item.product._id || item.product;
-          const product = await Product.findById(prodId);
-          if (product) {
-            const hasVariants = product.variants && product.variants.length > 0;
-            if (hasVariants && item.size && item.color) {
-              // Hoàn stock cho biến thể cụ thể
-              const variant = product.variants.find(
-                (v) => v.size === item.size && v.color === item.color
-              );
-              if (variant) {
-                variant.stock += item.quantity;
-              }
-            } else {
-              // Hoàn stock chung
-              product.stock += item.quantity;
-            }
-            await product.save();
-          }
-        }
-      }
+    if (status === 'cancelled' && oldStatus !== 'cancelled' && trimmedCancelReason.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'Vui lòng nhập lý do hủy đơn (tối thiểu 3 ký tự) để thông báo cho khách hàng',
+      });
+    }
 
-      // Hoàn lại lượt sử dụng voucher một lần duy nhất
-      try {
-        const usage = await PromotionUsage.findOne({ orderId: order._id, status: 'Used' });
-        if (usage) {
-          await Promotion.findByIdAndUpdate(usage.promotionId, {
-            $inc: { usedCount: -1 },
-          });
-          usage.status = 'Restored';
-          usage.restoredAt = new Date();
-          await usage.save();
-        }
-      } catch (usageErr) {
-        console.error('Lỗi hoàn lượt sử dụng voucher khi hủy đơn:', usageErr);
-      }
+    // Nếu đơn hàng bị hủy -> hoàn lại số lượng tồn kho và lượt voucher
+    if (status === 'cancelled' && oldStatus !== 'cancelled') {
+      await restoreOrderInventoryAndVoucher(order);
+
+      order.cancelReason = trimmedCancelReason;
+      order.cancelledBy = 'admin';
+      order.cancelledAt = new Date();
 
       // Nếu đơn đã thanh toán trước -> tự động chuyển sang "Chờ hoàn tiền"
       if (oldPaymentStatus === 'paid') {
@@ -845,6 +820,9 @@ const updateOrderStatus = async (req, res) => {
       // Nếu đã giao hàng thành công -> thanh toán cũng coi như đã xong
       if (status === 'delivered') {
         order.paymentStatus = 'paid';
+        if (!order.deliveredAt) {
+          order.deliveredAt = new Date();
+        }
       }
     }
 
@@ -907,6 +885,143 @@ const updateOrderStatus = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Lỗi server, vui lòng thử lại sau',
+    });
+  }
+};
+
+// ============================================
+// HELPER: HOÀN TỒN KHO & HOÀN LƯỢT VOUCHER KHI HỦY ĐƠN
+// ============================================
+const restoreOrderInventoryAndVoucher = async (order) => {
+  for (const item of order.items || []) {
+    if (!item.product) continue;
+    const prodId = item.product._id || item.product;
+    const product = await Product.findById(prodId);
+    if (!product) continue;
+
+    const hasVariants = product.variants && product.variants.length > 0;
+    if (hasVariants && item.size && item.color) {
+      const variant = product.variants.find(
+        (v) => v.size === item.size && v.color === item.color
+      );
+      if (variant) {
+        variant.stock += item.quantity;
+      } else {
+        product.stock += item.quantity;
+      }
+    } else {
+      product.stock += item.quantity;
+    }
+    await product.save();
+  }
+
+  try {
+    const usage = await PromotionUsage.findOne({ orderId: order._id, status: 'Used' });
+    if (usage) {
+      await Promotion.findByIdAndUpdate(usage.promotionId, {
+        $inc: { usedCount: -1 },
+      });
+      usage.status = 'Restored';
+      usage.restoredAt = new Date();
+      await usage.save();
+    }
+  } catch (usageErr) {
+    console.error('Lỗi hoàn lượt sử dụng voucher khi hủy đơn:', usageErr);
+  }
+};
+
+// ============================================
+// KHÁCH HÀNG TỰ HỦY ĐƠN (CHỈ KHI CHỜ XÁC NHẬN) - PUT /api/orders/:id/cancel
+// ============================================
+const cancelMyOrder = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id).populate('items.product', 'name image images');
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn hàng',
+      });
+    }
+
+    const ownerId = order.customer?.customerId?.toString();
+    if (!ownerId || ownerId !== req.user.userId.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'Bạn không có quyền hủy đơn hàng này',
+      });
+    }
+
+    if (order.status !== 'pending') {
+      return res.status(400).json({
+        success: false,
+        message: 'Chỉ có thể tự hủy khi đơn hàng đang ở trạng thái "Chờ xác nhận"',
+      });
+    }
+
+    const oldStatus = order.status;
+    const oldPaymentStatus = order.paymentStatus;
+    const trimmedReason =
+      String(req.body?.reason || '').trim().slice(0, 500) ||
+      'Khách hàng chủ động hủy đơn trước khi xác nhận';
+
+    await restoreOrderInventoryAndVoucher(order);
+
+    order.status = 'cancelled';
+    order.cancelReason = trimmedReason;
+    order.cancelledBy = 'customer';
+    order.cancelledAt = new Date();
+    let shouldSendRefundPendingEmail = false;
+
+    // Nếu khách đã thanh toán qua VNPay -> chuyển sang "Chờ hoàn tiền" để khách điền STK nhận lại tiền
+    if (oldPaymentStatus === 'paid') {
+      const existingRefund = order.refundDetails?.toObject?.() || order.refundDetails || {};
+      order.paymentStatus = 'refund_pending';
+      order.refundDetails = {
+        ...existingRefund,
+        amount: order.totalAmount || 0,
+        reason: trimmedReason,
+        requestedAt: existingRefund.requestedAt || new Date(),
+      };
+      shouldSendRefundPendingEmail = true;
+    }
+
+    await order.save();
+
+    logActivity({
+      req,
+      action: 'STATUS_CHANGE',
+      module: 'ORDER',
+      targetType: 'Order',
+      targetId: order._id,
+      targetName: order.orderCode,
+      description: `Khách hàng hủy đơn "${order.orderCode}": [${oldStatus} → cancelled], Thanh toán [${oldPaymentStatus} → ${order.paymentStatus}] (Lý do: ${trimmedReason})`,
+      changes: [
+        {
+          field: 'status',
+          fieldNameVi: 'Trạng thái đơn hàng',
+          oldValue: oldStatus,
+          newValue: 'cancelled',
+        },
+      ],
+    });
+
+    res.json({
+      success: true,
+      message:
+        order.paymentStatus === 'refund_pending'
+          ? 'Đã hủy đơn hàng. Vui lòng cung cấp tài khoản ngân hàng để shop hoàn tiền.'
+          : 'Đã hủy đơn hàng thành công',
+      data: { order },
+    });
+
+    if (shouldSendRefundPendingEmail) {
+      await notifyCustomerRefundPending(order);
+    }
+  } catch (error) {
+    console.error('Lỗi khách hàng hủy đơn:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi server khi hủy đơn hàng, vui lòng thử lại sau',
     });
   }
 };
@@ -975,5 +1090,6 @@ module.exports = {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  cancelMyOrder,
   deleteOrder,
 };

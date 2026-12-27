@@ -86,13 +86,13 @@ const returnRequestSchema = new mongoose.Schema(
     },
 
     // Phân loại yêu cầu:
-    // EXCHANGE: Đổi size / Đổi mẫu
-    // RETURN: Trả hàng & Hoàn tiền
+    // RETURN: Trả hàng & Hoàn tiền (chính sách mới giống Shopee — muốn đổi size/màu sẽ trả hàng/hoàn tiền rồi đặt đơn mới)
+    // EXCHANGE: Giữ lại trong enum để tương thích đọc lịch sử phiếu cũ
     requestType: {
       type: String,
       enum: ['EXCHANGE', 'RETURN'],
-      required: [true, 'Vui lòng chọn loại yêu cầu (Đổi hàng hoặc Trả hàng)'],
-      default: 'EXCHANGE',
+      required: [true, 'Vui lòng chọn loại yêu cầu trả hàng & hoàn tiền'],
+      default: 'RETURN',
     },
 
     // Danh sách sản phẩm muốn đổi/trả
@@ -170,11 +170,35 @@ const returnRequestSchema = new mongoose.Schema(
       },
     },
 
-    // Số tiền dự kiến hoàn (nếu là Trả hàng)
+    // Số tiền dự kiến hoàn
     refundAmount: {
       type: Number,
       default: 0,
       min: 0,
+    },
+
+    // Mã giao dịch chuyển khoản hoàn tiền (Admin nhập khi xác nhận hoàn tất trả hàng)
+    refundTransactionCode: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+
+    // Thời điểm xác nhận đã chuyển khoản hoàn tiền
+    refundedAt: {
+      type: Date,
+      default: null,
+    },
+
+    // Đánh dấu đã hoàn trả số lượng sản phẩm vào tồn kho bán lại hay chưa
+    restocked: {
+      type: Boolean,
+      default: false,
+    },
+
+    restockedAt: {
+      type: Date,
+      default: null,
     },
 
     // Trạng thái yêu cầu:

@@ -100,7 +100,7 @@ const navItems = [
   { label: 'Danh mục', path: '/admin/categories', icon: CategoryIcon },
   { label: 'Nhà cung cấp', path: '/admin/suppliers', icon: SupplierIcon },
   { label: 'Đơn hàng', path: '/admin/orders', icon: ShoppingBagIcon },
-  { label: 'Đổi / Trả hàng', path: '/admin/returns', icon: ReturnIcon },
+  { label: 'Trả hàng & Hoàn tiền', path: '/admin/returns', icon: ReturnIcon },
   { label: 'Khuyến mãi', path: '/admin/promotions', icon: TicketIcon },
   { label: 'Khách hàng', path: '/admin/customers', icon: UsersIcon },
   { label: 'Đánh giá sản phẩm', path: '/admin/reviews', icon: StarIcon },
