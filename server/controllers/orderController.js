@@ -1026,6 +1026,102 @@ const cancelMyOrder = async (req, res) => {
   }
 };
 
+const VNPAY_UNPAID_TIMEOUT_MINUTES = 15;
+const VNPAY_UNPAID_TIMEOUT_MS = VNPAY_UNPAID_TIMEOUT_MINUTES * 60 * 1000;
+let isAutoCancelRunning = false;
+
+// ============================================
+// TỰ ĐỘNG HỦY ĐƠN VNPAY CHƯA THANH TOÁN SAU 15 PHÚT
+// ============================================
+const cancelSingleExpiredVnpayOrder = async (orderId) => {
+  const cutoffDate = new Date(Date.now() - VNPAY_UNPAID_TIMEOUT_MS);
+  const cancelledOrder = await Order.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: 'pending',
+      paymentMethod: { $in: ['vnpay', 'banking'] },
+      paymentStatus: 'unpaid',
+      createdAt: { $lte: cutoffDate },
+    },
+    {
+      $set: {
+        status: 'cancelled',
+        cancelReason: `Hệ thống tự động hủy do quá thời hạn thanh toán VNPay (${VNPAY_UNPAID_TIMEOUT_MINUTES} phút)`,
+        cancelledBy: 'system',
+        cancelledAt: new Date(),
+      },
+    },
+    { new: true }
+  );
+
+  if (!cancelledOrder) return null;
+
+  await restoreOrderInventoryAndVoucher(cancelledOrder);
+
+  logActivity({
+    actor: {
+      name: 'Hệ thống (Auto-Expiry)',
+      email: 'system@mbbc.local',
+      role: 'system',
+    },
+    action: 'STATUS_CHANGE',
+    module: 'ORDER',
+    targetType: 'Order',
+    targetId: cancelledOrder._id,
+    targetName: cancelledOrder.orderCode,
+    description: `Hệ thống tự động hủy đơn VNPay chưa thanh toán quá ${VNPAY_UNPAID_TIMEOUT_MINUTES} phút "${cancelledOrder.orderCode}" và hoàn lại tồn kho / voucher`,
+    changes: [
+      {
+        field: 'status',
+        fieldNameVi: 'Trạng thái đơn hàng',
+        oldValue: 'pending',
+        newValue: 'cancelled',
+      },
+    ],
+  });
+
+  return cancelledOrder;
+};
+
+const cancelExpiredUnpaidVnpayOrders = async () => {
+  if (isAutoCancelRunning) return { cancelledCount: 0 };
+  isAutoCancelRunning = true;
+  try {
+    const cutoffDate = new Date(Date.now() - VNPAY_UNPAID_TIMEOUT_MS);
+    const expiredCandidates = await Order.find(
+      {
+        status: 'pending',
+        paymentMethod: { $in: ['vnpay', 'banking'] },
+        paymentStatus: 'unpaid',
+        createdAt: { $lte: cutoffDate },
+      },
+      '_id orderCode'
+    ).lean();
+
+    let cancelledCount = 0;
+    for (const candidate of expiredCandidates) {
+      try {
+        const res = await cancelSingleExpiredVnpayOrder(candidate._id);
+        if (res) {
+          cancelledCount++;
+          console.log(
+            `[AUTO-CANCEL] Đã tự động hủy đơn VNPay quá hạn 15 phút: ${res.orderCode} & hoàn tồn kho`
+          );
+        }
+      } catch (itemErr) {
+        console.error(`[AUTO-CANCEL] Lỗi hủy đơn ${candidate.orderCode}:`, itemErr.message);
+      }
+    }
+
+    return { cancelledCount };
+  } catch (err) {
+    console.error('[AUTO-CANCEL] Lỗi kiểm tra đơn VNPay quá hạn:', err.message);
+    return { cancelledCount: 0 };
+  } finally {
+    isAutoCancelRunning = false;
+  }
+};
+
 // ============================================
 // XÓA ĐƠN HÀNG - DELETE /api/orders/:id
 // ============================================
@@ -1092,4 +1188,7 @@ module.exports = {
   updateOrderStatus,
   cancelMyOrder,
   deleteOrder,
+  VNPAY_UNPAID_TIMEOUT_MINUTES,
+  cancelSingleExpiredVnpayOrder,
+  cancelExpiredUnpaidVnpayOrders,
 };

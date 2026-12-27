@@ -36,8 +36,18 @@ app.get('/', (req, res) => {
   res.json({ message: 'API Quản Lý Bán Hàng đang chạy' });
 });
 
+const { cancelExpiredUnpaidVnpayOrders } = require('./controllers/orderController');
+
 // --- Khởi động server ---
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`Server đang chạy tại http://localhost:${PORT}`);
+
+  // Tự động kiểm tra & hủy đơn VNPay chưa thanh toán quá 15 phút mỗi 1 phút
+  setTimeout(() => {
+    cancelExpiredUnpaidVnpayOrders();
+  }, 5000);
+  setInterval(() => {
+    cancelExpiredUnpaidVnpayOrders();
+  }, 60 * 1000);
 });

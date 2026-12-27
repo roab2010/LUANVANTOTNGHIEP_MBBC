@@ -475,7 +475,7 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                       ord.status !== 'cancelled' && (
                         <div className="w-full pt-2.5 mt-2 border-t border-neutral-200/80 flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[11px] text-amber-700 font-medium">
-                            Đơn hàng đang chờ thanh toán trực tuyến qua VNPay
+                            Đơn hàng đang chờ thanh toán trực tuyến qua VNPay (tự động hủy nếu quá 15 phút)
                           </span>
                           <button
                             type="button"
@@ -494,7 +494,11 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                         <div className="p-2.5 bg-red-50/80 border border-red-200 text-xs space-y-0.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-bold text-red-900 uppercase tracking-wider text-[10px]">
-                              {ord.cancelledBy === 'customer' ? 'Bạn đã hủy đơn hàng này' : 'Đơn hàng đã bị hủy'}
+                              {ord.cancelledBy === 'customer'
+                                ? 'Bạn đã hủy đơn hàng này'
+                                : ord.cancelledBy === 'system'
+                                  ? 'Hệ thống đã tự động hủy đơn'
+                                  : 'Đơn hàng đã bị hủy'}
                             </span>
                             {ord.cancelledAt && (
                               <span className="text-[10px] text-red-700">

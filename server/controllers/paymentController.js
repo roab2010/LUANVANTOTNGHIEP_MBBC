@@ -1,4 +1,8 @@
 const Order = require('../models/Order');
+const {
+  VNPAY_UNPAID_TIMEOUT_MINUTES,
+  cancelSingleExpiredVnpayOrder,
+} = require('./orderController');
 const { logActivity } = require('../services/activityLogService');
 const {
   DEFAULT_VNP_URL,
@@ -121,6 +125,16 @@ const createVnpayUrl = async (req, res) => {
         success: false,
         message: 'Đơn hàng này đã được thanh toán trước đó',
       });
+    }
+
+    if (order.status === 'pending' && order.paymentStatus === 'unpaid') {
+      const expiredCancelled = await cancelSingleExpiredVnpayOrder(order._id);
+      if (expiredCancelled) {
+        return res.status(400).json({
+          success: false,
+          message: `Đơn hàng đã quá thời hạn thanh toán ${VNPAY_UNPAID_TIMEOUT_MINUTES} phút nên hệ thống đã tự động hủy để hoàn tồn kho. Vui lòng đặt lại đơn mới.`,
+        });
+      }
     }
 
     if (!['vnpay', 'banking'].includes(order.paymentMethod)) {

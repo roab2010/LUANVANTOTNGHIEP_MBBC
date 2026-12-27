@@ -224,7 +224,7 @@ const orderSchema = new mongoose.Schema(
     },
     cancelledBy: {
       type: String,
-      enum: ['', 'customer', 'admin'],
+      enum: ['', 'customer', 'admin', 'system'],
       default: '',
     },
     cancelledAt: {

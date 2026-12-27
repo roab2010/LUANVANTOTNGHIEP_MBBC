@@ -339,7 +339,11 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                   Thông tin hủy đơn hàng
                 </span>
                 <span className="text-[11px] text-red-700">
-                  {orderData.cancelledBy === 'customer' ? 'Khách hàng tự hủy' : 'Quản trị viên hủy'}
+                  {orderData.cancelledBy === 'customer'
+                    ? 'Khách hàng tự hủy'
+                    : orderData.cancelledBy === 'system'
+                      ? 'Hệ thống tự động hủy (quá hạn)'
+                      : 'Quản trị viên hủy'}
                   {orderData.cancelledAt ? ` • ${formatDate(orderData.cancelledAt)}` : ''}
                 </span>
               </div>
