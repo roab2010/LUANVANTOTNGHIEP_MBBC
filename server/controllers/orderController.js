@@ -520,6 +520,53 @@ const updateOrderStatus = async (req, res) => {
     const oldStatus = order.status;
     const oldPaymentStatus = order.paymentStatus;
 
+    const ORDER_STATUS_LABELS = {
+      pending: 'Chờ xác nhận',
+      processing: 'Đang xử lý',
+      shipping: 'Đang giao hàng',
+      delivered: 'Giao thành công',
+      cancelled: 'Đã hủy',
+    };
+
+    const ALLOWED_ORDER_TRANSITIONS = {
+      pending: ['processing', 'cancelled'],
+      processing: ['shipping', 'cancelled'],
+      shipping: ['delivered', 'cancelled'],
+      delivered: [],
+      cancelled: [],
+    };
+
+    if (status && !ORDER_STATUS_LABELS[status]) {
+      return res.status(400).json({
+        success: false,
+        message: 'Trạng thái đơn hàng không hợp lệ',
+      });
+    }
+
+    // Chặn chuyển trạng thái đi ngược hoặc khôi phục sau khi Đã giao / Đã hủy
+    if (status && status !== oldStatus) {
+      const allowedNext = ALLOWED_ORDER_TRANSITIONS[oldStatus] || [];
+      if (!allowedNext.includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: `Không thể chuyển trạng thái đơn hàng từ "${ORDER_STATUS_LABELS[oldStatus] || oldStatus}" sang "${ORDER_STATUS_LABELS[status] || status}"`,
+        });
+      }
+    }
+
+    if (
+      paymentStatus &&
+      paymentStatus !== oldPaymentStatus &&
+      ['delivered', 'cancelled'].includes(oldStatus) &&
+      oldPaymentStatus === 'paid' &&
+      paymentStatus === 'unpaid'
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể chuyển lại trạng thái chưa thanh toán cho đơn đã giao hoặc đã hủy',
+      });
+    }
+
     // Ràng buộc nghiệp vụ hoàn tiền
     if (oldStatus === 'cancelled' && status && status !== 'cancelled' && oldPaymentStatus === 'refunded') {
       return res.status(400).json({

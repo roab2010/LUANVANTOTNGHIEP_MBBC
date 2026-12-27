@@ -19,6 +19,7 @@ const CheckoutPromoCode = ({
   const [isApplying, setIsApplying] = useState(false);
   const [isBad, setIsBad] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [appliedPromo, setAppliedPromo] = useState(null);
   const [discountAmount, setDiscountAmount] = useState(0);
   const [appliedCodePill, setAppliedCodePill] = useState('');
@@ -30,17 +31,20 @@ const CheckoutPromoCode = ({
 
   const inputRef = useRef(null);
   const rafRef = useRef(null);
+  const autoSeqRef = useRef(0);
+  const applySeqRef = useRef(0);
+  const manualSelectionRef = useRef({ code: '', promotionId: '' });
+  const hasPrefillRef = useRef(false);
 
   // Tự động kiểm tra session storage nếu khách bấm "Sử dụng ngay" từ trang voucher
   useEffect(() => {
     const prefillCode = sessionStorage.getItem('mbbc_applied_promo_code');
     if (prefillCode) {
+      hasPrefillRef.current = true;
       sessionStorage.removeItem('mbbc_applied_promo_code');
       setCode(prefillCode);
       setIsOpen(true);
-      setTimeout(() => {
-        handleApply(prefillCode);
-      }, 300);
+      handleApply(prefillCode);
     }
   }, []);
 
@@ -216,12 +220,26 @@ const CheckoutPromoCode = ({
     rafRef.current = requestAnimationFrame(step);
   };
 
-  // Tự động kiểm tra lại khi cart hoặc subtotal thay đổi
+  // Cập nhật số hiển thị tổng thanh toán khi phí ship hoặc giảm giá thay đổi
+  useEffect(() => {
+    const nextTotal = Math.max(0, subtotal - discountAmount) + (shippingFee || 0);
+    animateTotalChange(displayTotal, nextTotal);
+  }, [shippingFee, subtotal, discountAmount]);
+
+  // Tự động kiểm tra lại khuyến mãi khi giỏ hàng (cart/subtotal) thay đổi
   useEffect(() => {
     if (cart.length === 0) {
       handleRemovePromo();
       return;
     }
+
+    if (hasPrefillRef.current) {
+      hasPrefillRef.current = false;
+      return;
+    }
+
+    const myAutoSeq = ++autoSeqRef.current;
+    const startApplySeq = applySeqRef.current;
 
     const checkAutoPromo = async () => {
       try {
@@ -234,9 +252,12 @@ const CheckoutPromoCode = ({
 
         const res = await validatePromotion({
           items: payloadItems,
-          voucherCode: appliedPromo?.code || '',
-          promotionId: appliedPromo?._id || '',
+          voucherCode: manualSelectionRef.current.code || appliedPromo?.code || '',
+          promotionId: manualSelectionRef.current.promotionId || '',
         });
+
+        // Bỏ qua nếu đã có lần kiểm tra mới hơn hoặc người dùng vừa bấm Áp dụng / Chọn mã thủ công
+        if (myAutoSeq !== autoSeqRef.current || applySeqRef.current !== startApplySeq) return;
 
         if (res.data?.success) {
           const evalData = res.data.data;
@@ -250,6 +271,8 @@ const CheckoutPromoCode = ({
                 ? `${evalData.appliedPromotion.code} · Giảm ${formatPrice(newDiscount)}`
                 : `${evalData.appliedPromotion.name} · Giảm ${formatPrice(newDiscount)}`
             );
+          } else {
+            setAppliedCodePill('');
           }
 
           if (onPromoChange) {
@@ -259,9 +282,6 @@ const CheckoutPromoCode = ({
               voucherCode: evalData.appliedPromotion?.code || '',
             });
           }
-
-          const newTotal = Math.max(0, subtotal - newDiscount) + (shippingFee || 0);
-          animateTotalChange(displayTotal, newTotal);
         }
       } catch (err) {
         console.error('Lỗi tính lại khuyến mãi giỏ hàng:', err);
@@ -269,7 +289,7 @@ const CheckoutPromoCode = ({
     };
 
     checkAutoPromo();
-  }, [subtotal, shippingFee, cart.length]);
+  }, [subtotal, cart.length]);
 
   const handleApply = async (codeToUse) => {
     const rawCode = (codeToUse || code || '').trim().toUpperCase();
@@ -278,9 +298,12 @@ const CheckoutPromoCode = ({
       return;
     }
 
+    const myApplySeq = ++applySeqRef.current;
+    manualSelectionRef.current = { code: rawCode, promotionId: '' };
     setIsApplying(true);
     setIsBad(false);
     setErrorMessage('');
+    setInfoMessage('');
 
     try {
       const payloadItems = cart.map((it) => ({
@@ -295,14 +318,23 @@ const CheckoutPromoCode = ({
         voucherCode: rawCode,
       });
 
+      if (myApplySeq !== applySeqRef.current) return;
+
       if (res.data?.success) {
         const evalData = res.data.data;
 
         if (evalData.voucherResult && !evalData.voucherResult.valid) {
-          // Báo lỗi lắc đầu (u230-sh)
+          manualSelectionRef.current = { code: '', promotionId: '' };
           setIsBad(true);
           setErrorMessage(evalData.voucherResult.message || 'Mã ưu đãi không hợp lệ');
           return;
+        }
+
+        if (evalData.comparison === 'auto_preferred_or_equal' && evalData.appliedPromotion) {
+          manualSelectionRef.current = { code: '', promotionId: '' };
+          setInfoMessage(
+            `${evalData.voucherResult?.message || `Hệ thống ưu tiên "${evalData.appliedPromotion.name}" vì giảm nhiều hơn`} (mã ${rawCode} của bạn vẫn được giữ nguyên chưa trừ lượt).`
+          );
         }
 
         const newDiscount = evalData.discountAmount || 0;
@@ -314,37 +346,39 @@ const CheckoutPromoCode = ({
           : `${evalData.appliedPromotion?.name || 'Ưu đãi'} · Giảm ${formatPrice(newDiscount)}`;
         setAppliedCodePill(pillText);
 
-        const newTotal = Math.max(0, subtotal - newDiscount) + (shippingFee || 0);
-        animateTotalChange(displayTotal, newTotal);
-
         if (onPromoChange) {
           onPromoChange({
             promotion: evalData.appliedPromotion,
             discountAmount: newDiscount,
-            voucherCode: rawCode,
+            voucherCode: evalData.appliedPromotion?.code || '',
           });
         }
       } else {
         throw new Error(res.data?.message || 'Không thể áp dụng mã');
       }
     } catch (err) {
+      if (myApplySeq !== applySeqRef.current) return;
       setIsBad(true);
       setErrorMessage(err.response?.data?.message || err.message || 'Mã ưu đãi không hợp lệ');
     } finally {
-      setIsApplying(false);
+      if (myApplySeq === applySeqRef.current) {
+        setIsApplying(false);
+      }
     }
   };
 
   const handleRemovePromo = () => {
+    ++autoSeqRef.current;
+    ++applySeqRef.current;
+    manualSelectionRef.current = { code: '', promotionId: '' };
     setAppliedPromo(null);
     setDiscountAmount(0);
     setAppliedCodePill('');
     setCode('');
     setIsBad(false);
     setErrorMessage('');
-
-    const newTotal = subtotal + (shippingFee || 0);
-    animateTotalChange(displayTotal, newTotal);
+    setInfoMessage('');
+    setIsApplying(false);
 
     if (onPromoChange) {
       onPromoChange({
@@ -362,9 +396,12 @@ const CheckoutPromoCode = ({
   const handleSelectPromo = async (p) => {
     if (!p || !p.isEligible) return;
 
+    const myApplySeq = ++applySeqRef.current;
+    manualSelectionRef.current = { code: p.code || '', promotionId: p._id };
     setIsApplying(true);
     setIsBad(false);
     setErrorMessage('');
+    setInfoMessage('');
 
     try {
       const payloadItems = cart.map((it) => ({
@@ -379,6 +416,8 @@ const CheckoutPromoCode = ({
         voucherCode: p.code || '',
         promotionId: p._id,
       });
+
+      if (myApplySeq !== applySeqRef.current) return;
 
       if (res.data?.success) {
         const evalData = res.data.data;
@@ -397,9 +436,6 @@ const CheckoutPromoCode = ({
           setCode('');
         }
 
-        const newTotal = Math.max(0, subtotal - newDiscount) + (shippingFee || 0);
-        animateTotalChange(displayTotal, newTotal);
-
         if (onPromoChange) {
           onPromoChange({
             promotion: evalData.appliedPromotion,
@@ -409,11 +445,14 @@ const CheckoutPromoCode = ({
         }
       }
     } catch (err) {
+      if (myApplySeq !== applySeqRef.current) return;
       console.error('Lỗi chọn ưu đãi:', err);
       setIsBad(true);
       setErrorMessage(err.response?.data?.message || 'Không thể áp dụng ưu đãi đã chọn');
     } finally {
-      setIsApplying(false);
+      if (myApplySeq === applySeqRef.current) {
+        setIsApplying(false);
+      }
     }
   };
 
@@ -544,6 +583,12 @@ const CheckoutPromoCode = ({
               </p>
             )}
 
+            {infoMessage && (
+              <p className="text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded px-2.5 py-1.5 mt-1">
+                {infoMessage}
+              </p>
+            )}
+
             {/* Gợi ý "Ưu đãi dành cho bạn" */}
             {evaluatedPromos.length > 0 && (
               <div className="pt-2">
@@ -601,6 +646,9 @@ const CheckoutPromoCode = ({
                                     ? `Giảm ${p.discountValue}%`
                                     : `Giảm ${formatPrice(p.discountValue)}`}
                                 </span>
+                                {p.discountType === 'percentage' && p.maxDiscount > 0
+                                  ? ` · Tối đa ${formatPrice(p.maxDiscount)}`
+                                  : ''}
                                 {p.minOrderValue > 0 ? ` · Đơn từ ${formatPrice(p.minOrderValue)}` : ''}
                               </p>
                             </div>
@@ -644,6 +692,9 @@ const CheckoutPromoCode = ({
                               {p.discountType === 'percentage'
                                 ? `Giảm ${p.discountValue}%`
                                 : `Giảm ${formatPrice(p.discountValue)}`}
+                              {p.discountType === 'percentage' && p.maxDiscount > 0
+                                ? ` · Tối đa ${formatPrice(p.maxDiscount)}`
+                                : ''}
                               {p.minOrderValue > 0 ? ` · Đơn từ ${formatPrice(p.minOrderValue)}` : ''}
                             </p>
                             <p className="text-[10px] font-semibold text-rose-600 mt-0.5">

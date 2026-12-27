@@ -83,7 +83,7 @@ const MyVouchersPage = () => {
   return (
     <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-['Montserrat',sans-serif]">
       <StoreHeader />
-      <StoreModals />
+      <StoreModals onOrderCompleted={fetchSavedVouchers} />
 
       <main className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
         {/* TIÊU ĐỀ TRANG */}

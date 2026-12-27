@@ -64,6 +64,7 @@ const ReturnsPage = () => {
 
   const [selectedReturn, setSelectedReturn] = useState(null);
   const [quickApprovingId, setQuickApprovingId] = useState(null);
+  const [confirmApproveItem, setConfirmApproveItem] = useState(null);
 
   const fetchReturns = useCallback(async () => {
     setLoading(true);
@@ -95,10 +96,7 @@ const ReturnsPage = () => {
     setTimeout(() => setSuccessMsg((prev) => (prev === msg ? '' : prev)), 3500);
   };
 
-  const handleQuickApprove = async (item) => {
-    if (!window.confirm(`Xác nhận ĐỒNG Ý yêu cầu đổi/trả ${item.returnCode} của khách hàng?`)) {
-      return;
-    }
+  const executeQuickApprove = async (item) => {
     setQuickApprovingId(item._id);
     setError('');
     try {
@@ -108,6 +106,7 @@ const ReturnsPage = () => {
           'MBBC Store đã đồng ý yêu cầu đổi/trả của bạn. Vui lòng đóng gói sản phẩm còn nguyên tem mác gửi về kho MBBC (Quận 4, TP.HCM).',
       });
       if (res.data?.success) {
+        setConfirmApproveItem(null);
         showSuccess(res.data.message || `Đã duyệt phiếu ${item.returnCode}`);
         fetchReturns();
       }
@@ -329,8 +328,8 @@ const ReturnsPage = () => {
                           <button
                             type="button"
                             disabled={quickApprovingId === item._id}
-                            onClick={() => handleQuickApprove(item)}
-                            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-lg transition-colors"
+                            onClick={() => setConfirmApproveItem(item)}
+                            className="px-2.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                           >
                             {quickApprovingId === item._id ? '...' : '✓ Duyệt'}
                           </button>
@@ -386,6 +385,74 @@ const ReturnsPage = () => {
           onClose={() => setSelectedReturn(null)}
           onUpdated={handleModalUpdated}
         />
+      )}
+
+      {/* Modal xác nhận duyệt nhanh phiếu đổi/trả */}
+      {confirmApproveItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
+            onClick={() => !quickApprovingId && setConfirmApproveItem(null)}
+          />
+          <div className="relative bg-white rounded-xl border border-gray-200 shadow-2xl max-w-md w-full p-6 z-10 animate-scale-in space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
+                  XÁC NHẬN DUYỆT PHIẾU
+                </p>
+                <h3 className="text-base font-bold text-gray-900 mt-0.5">
+                  Đồng ý yêu cầu đổi / trả?
+                </h3>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-lg text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-gray-500">Mã phiếu:</span>
+                <span className="font-mono font-bold text-gray-900">{confirmApproveItem.returnCode}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Khách hàng:</span>
+                <span className="font-semibold text-gray-900">
+                  {confirmApproveItem.customerContact?.fullName || confirmApproveItem.userId?.fullName || '—'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-500">Hình thức:</span>
+                <span className="font-semibold text-indigo-700">
+                  {confirmApproveItem.requestType === 'RETURN' ? 'Trả hàng & Hoàn tiền' : 'Đổi hàng'}
+                </span>
+              </div>
+              <p className="pt-1.5 border-t border-gray-200 text-[11px] text-gray-600 leading-relaxed">
+                Hệ thống sẽ chuyển phiếu sang <strong>Đã duyệt</strong> và gửi hướng dẫn đóng gói gửi hàng về kho MBBC cho khách hàng.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(quickApprovingId)}
+                onClick={() => setConfirmApproveItem(null)}
+                className="h-9 px-4 text-xs font-semibold text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+              >
+                Hủy bỏ
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(quickApprovingId)}
+                onClick={() => executeQuickApprove(confirmApproveItem)}
+                className="h-9 px-4 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors cursor-pointer disabled:opacity-60 shadow-xs"
+              >
+                {quickApprovingId ? 'Đang duyệt...' : '✓ Xác nhận duyệt'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

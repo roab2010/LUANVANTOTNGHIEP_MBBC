@@ -47,6 +47,14 @@ const getStatusBadge = (status) => {
   );
 };
 
+const ALLOWED_ORDER_TRANSITIONS = {
+  pending: ['processing', 'cancelled'],
+  processing: ['shipping', 'cancelled'],
+  shipping: ['delivered', 'cancelled'],
+  delivered: [],
+  cancelled: [],
+};
+
 const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
   const [orderData, setOrderData] = useState(order);
   const [loading, setLoading] = useState(false);
@@ -62,6 +70,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
   const paymentStatus = orderData.paymentStatus;
   const payMeta = getPaymentStatusMeta(paymentStatus);
   const isRefunded = paymentStatus === 'refunded';
+  const allowedNextStatuses = ALLOWED_ORDER_TRANSITIONS[currentStatus] || [];
+  const isTerminalOrderStatus = currentStatus === 'delivered' || currentStatus === 'cancelled';
 
   const applyOrderUpdate = (updatedOrder) => {
     if (updatedOrder) {
@@ -191,7 +201,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
                 </span>
                 {orderData.paymentMethod !== 'vnpay' &&
                   paymentStatus !== 'refund_pending' &&
-                  paymentStatus !== 'refunded' && (
+                  paymentStatus !== 'refunded' &&
+                  !isTerminalOrderStatus && (
                     <button
                       type="button"
                       onClick={handlePaymentToggle}
@@ -391,77 +402,64 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
             </div>
           )}
 
-          {/* Thay đổi trạng thái xử lý đơn hàng */}
+          {/* Thay đổi trạng thái xử lý đơn hàng (1 chiều theo quy trình) */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-sm font-semibold text-gray-900">Chuyển trạng thái đơn hàng</h3>
-              {isRefunded && (
+              {isRefunded ? (
                 <span className="text-xs text-sky-700 font-medium">
                   Đơn hàng đã hoàn tiền, không thể thay đổi trạng thái
+                </span>
+              ) : currentStatus === 'delivered' ? (
+                <span className="text-xs text-emerald-700 font-medium">
+                  Đơn đã giao thành công — không thể hoàn tác hay hủy đơn
+                </span>
+              ) : currentStatus === 'cancelled' ? (
+                <span className="text-xs text-red-600 font-medium">
+                  Đơn đã hủy — không thể khôi phục lại trạng thái trước đó
+                </span>
+              ) : (
+                <span className="text-[11px] text-gray-400">
+                  Quy trình 1 chiều: Chờ xác nhận → Đang xử lý → Đang giao → Giao thành công
                 </span>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus('pending')}
-                disabled={loading || currentStatus === 'pending' || isRefunded}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
-                  currentStatus === 'pending'
-                    ? 'bg-amber-500 text-white border-amber-500'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                Chờ xác nhận
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus('processing')}
-                disabled={loading || currentStatus === 'processing' || isRefunded}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
-                  currentStatus === 'processing'
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                Đang xử lý
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus('shipping')}
-                disabled={loading || currentStatus === 'shipping' || isRefunded}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
-                  currentStatus === 'shipping'
-                    ? 'bg-indigo-600 text-white border-indigo-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                Đang giao hàng
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus('delivered')}
-                disabled={loading || currentStatus === 'delivered' || isRefunded}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
-                  currentStatus === 'delivered'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-              >
-                Giao thành công
-              </button>
-              <button
-                type="button"
-                onClick={() => handleUpdateStatus('cancelled')}
-                disabled={loading || currentStatus === 'cancelled' || isRefunded}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all disabled:opacity-50 ${
-                  currentStatus === 'cancelled'
-                    ? 'bg-red-600 text-white border-red-600'
-                    : 'bg-white text-red-600 border-red-200 hover:bg-red-50'
-                }`}
-              >
-                Hủy đơn
-              </button>
+              {[
+                { key: 'pending', label: 'Chờ xác nhận', activeCls: 'bg-amber-500 text-white border-amber-500', idleCls: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50' },
+                { key: 'processing', label: 'Đang xử lý', activeCls: 'bg-blue-600 text-white border-blue-600', idleCls: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50' },
+                { key: 'shipping', label: 'Đang giao hàng', activeCls: 'bg-indigo-600 text-white border-indigo-600', idleCls: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50' },
+                { key: 'delivered', label: 'Giao thành công', activeCls: 'bg-emerald-600 text-white border-emerald-600', idleCls: 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50' },
+                { key: 'cancelled', label: 'Hủy đơn', activeCls: 'bg-red-600 text-white border-red-600', idleCls: 'bg-white text-red-600 border-red-200 hover:bg-red-50' },
+              ].map((st) => {
+                const isCurrent = currentStatus === st.key;
+                const canTransition = !isRefunded && allowedNextStatuses.includes(st.key);
+                const isDisabled = loading || isCurrent || !canTransition;
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() => handleUpdateStatus(st.key)}
+                    disabled={isDisabled}
+                    title={
+                      isCurrent
+                        ? 'Trạng thái hiện tại'
+                        : !canTransition
+                          ? 'Không thể chuyển sang trạng thái này theo quy trình 1 chiều'
+                          : `Chuyển sang ${st.label}`
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
+                      isCurrent
+                        ? `${st.activeCls} cursor-default`
+                        : canTransition && !loading
+                          ? `${st.idleCls} cursor-pointer`
+                          : 'bg-gray-50 text-gray-400 border-gray-200 opacity-50 cursor-not-allowed'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

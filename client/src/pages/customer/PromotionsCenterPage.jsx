@@ -99,7 +99,7 @@ const PromotionsCenterPage = () => {
   return (
     <div className="min-h-screen bg-[#fafafa] text-neutral-900 font-['Montserrat',sans-serif]">
       <StoreHeader />
-      <StoreModals />
+      <StoreModals onOrderCompleted={fetchPromotions} />
 
       <main className="pt-24 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {/* BANNER HEADER */}

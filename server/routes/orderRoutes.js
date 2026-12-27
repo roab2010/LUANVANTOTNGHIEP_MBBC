@@ -8,15 +8,11 @@ const {
   updateOrderStatus,
   deleteOrder,
 } = require('../controllers/orderController');
-<<<<<<< HEAD
-const { authenticateToken } = require('../middleware/authMiddleware');
-=======
 const {
   submitRefundBankInfo,
   confirmManualRefund,
 } = require('../controllers/orderRefundController');
-const { authenticateToken, optionalAuth } = require('../middleware/authMiddleware');
->>>>>>> 8ed2bec2d500511dad428d8bcd3ec70e1a4f1cf2
+const { authenticateToken } = require('../middleware/authMiddleware');
 const { requireAdmin } = require('../middleware/roleMiddleware');
 
 // 1. Tạo đơn hàng (bắt buộc đăng nhập)

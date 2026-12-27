@@ -124,10 +124,15 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
       if (returnRes.status === 'fulfilled' && returnRes.value.data?.success) {
         const rets = returnRes.value.data.data?.returns || [];
         setTotalReturnsCount(rets.length);
+        const ACTIVE_RETURN_STATUSES = ['PENDING', 'APPROVED', 'PROCESSING', 'COMPLETED'];
         const map = {};
         rets.forEach((r) => {
           const oId = r.orderId?._id ? r.orderId._id.toString() : (r.orderId ? r.orderId.toString() : '');
-          if (oId) {
+          if (!oId) return;
+          if (!map[oId]) {
+            map[oId] = r;
+          } else if (ACTIVE_RETURN_STATUSES.includes(r.status) && !ACTIVE_RETURN_STATUSES.includes(map[oId].status)) {
+            // Ưu tiên hiển thị phiếu đang hoạt động thay vì phiếu đã hủy/từ chối
             map[oId] = r;
           }
         });
@@ -483,14 +488,16 @@ const MyOrdersModal = ({ isOpen, onClose, onExploreClick }) => {
                           </div>
                         )}
 
-                        {!returnsMap[ord._id] && (
+                        {(!returnsMap[ord._id] ||
+                          returnsMap[ord._id].status === 'CANCELLED' ||
+                          returnsMap[ord._id].status === 'REJECTED') && (
                           <button
                             type="button"
                             onClick={() => openReturnRequestModal(ord)}
-                            className="px-3.5 py-1.5 bg-neutral-900 hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs"
+                            className="px-3.5 py-1.5 bg-neutral-900 hover:bg-black text-white text-[10px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
                           >
                             <span>🔄</span>
-                            <span>Yêu cầu Đổi / Trả</span>
+                            <span>{returnsMap[ord._id] ? 'Tạo yêu cầu Đổi / Trả mới' : 'Yêu cầu Đổi / Trả'}</span>
                           </button>
                         )}
                       </div>

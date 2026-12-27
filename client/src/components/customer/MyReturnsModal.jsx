@@ -71,6 +71,7 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
+  const [confirmCancelReturn, setConfirmCancelReturn] = useState(null);
 
   const fetchReturns = async () => {
     setLoading(true);
@@ -94,16 +95,13 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
-  const handleCancelRequest = async (returnId) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy yêu cầu đổi trả này không?')) {
-      return;
-    }
-
+  const executeCancelRequest = async (returnId) => {
     setCancellingId(returnId);
     try {
       const res = await cancelReturnRequest(returnId);
       if (res.data?.success) {
         showToast('Đã hủy yêu cầu đổi trả thành công');
+        setConfirmCancelReturn(null);
         fetchReturns();
       }
     } catch (err) {
@@ -337,8 +335,8 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
                     <button
                       type="button"
                       disabled={cancellingId === ret._id}
-                      onClick={() => handleCancelRequest(ret._id)}
-                      className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-red-600 hover:bg-red-50 border border-red-200 transition-colors"
+                      onClick={() => setConfirmCancelReturn(ret)}
+                      className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-red-600 hover:bg-red-50 border border-red-200 transition-colors cursor-pointer"
                     >
                       {cancellingId === ret._id ? 'Đang hủy...' : 'Hủy yêu cầu này'}
                     </button>
@@ -360,6 +358,65 @@ const MyReturnsModal = ({ isOpen, onClose }) => {
         </div>
 
       </div>
+
+      {/* MODAL XÁC NHẬN HỦY PHIẾU ĐỔI TRẢ (TAILWIND MODAL THAY WINDOW.CONFIRM) */}
+      {confirmCancelReturn && (
+        <div className="fixed inset-0 z-[85] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
+            onClick={() => !cancellingId && setConfirmCancelReturn(null)}
+          />
+          <div className="relative bg-white w-full max-w-md border border-neutral-200 shadow-2xl p-6 z-10 animate-scale-in space-y-4">
+            <div className="flex items-start gap-3 pb-3 border-b border-neutral-100">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 text-[#b91c1c] flex items-center justify-center shrink-0">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                </svg>
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-[0.18em] text-[#b91c1c]">
+                  XÁC NHẬN THAO TÁC
+                </p>
+                <h4 className="text-sm font-black uppercase tracking-wider text-neutral-900 mt-0.5">
+                  HỦY YÊU CẦU ĐỔI / TRẢ?
+                </h4>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-neutral-50 border border-neutral-200 text-xs space-y-1">
+              <p className="text-neutral-700">
+                Mã phiếu: <strong className="font-mono text-black">{confirmCancelReturn.returnCode}</strong>{' '}
+                <span className="text-neutral-400">•</span>{' '}
+                <span className="font-semibold text-neutral-800">
+                  {confirmCancelReturn.requestType === 'RETURN' ? 'Trả hàng & Hoàn tiền' : 'Đổi hàng'}
+                </span>
+              </p>
+              <p className="text-[11px] text-neutral-500 leading-relaxed">
+                Phiếu sẽ chuyển sang trạng thái <strong>Đã hủy</strong>. Nếu sau này đổi ý, bạn vẫn có thể gửi lại yêu cầu mới ngay trong mục <em>Đơn hàng của tôi</em>.
+              </p>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => setConfirmCancelReturn(null)}
+                className="flex-1 py-2.5 border border-neutral-300 text-neutral-800 hover:border-black hover:bg-neutral-50 text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-50"
+              >
+                GIỮ LẠI PHIẾU
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => executeCancelRequest(confirmCancelReturn._id)}
+                className="flex-1 py-2.5 bg-[#b91c1c] hover:bg-[#991b1b] text-white text-[11px] font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {cancellingId ? 'ĐANG HỦY...' : 'XÁC NHẬN HỦY'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
