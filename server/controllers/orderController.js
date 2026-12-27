@@ -206,6 +206,79 @@ const getOrderById = async (req, res) => {
 };
 
 // ============================================
+// HELPER TRỪ & HOÀN TRẢ TỒN KHO NGUYÊN TỬ ($inc + $gte)
+// ============================================
+const deductStockAtomically = async (change) => {
+  if (change.hasVariants) {
+    return Product.updateOne(
+      {
+        _id: change.productId,
+        status: 'active',
+        variants: {
+          $elemMatch: {
+            size: change.itemSize,
+            color: change.itemColor,
+            stock: { $gte: change.qty },
+          },
+        },
+      },
+      {
+        $inc: {
+          'variants.$.stock': -change.qty,
+          stock: -change.qty,
+        },
+      }
+    );
+  }
+
+  return Product.updateOne(
+    {
+      _id: change.productId,
+      status: 'active',
+      stock: { $gte: change.qty },
+    },
+    {
+      $inc: { stock: -change.qty },
+    }
+  );
+};
+
+const rollbackAppliedStock = async (appliedStockChanges) => {
+  if (!appliedStockChanges || appliedStockChanges.length === 0) return;
+
+  for (const change of appliedStockChanges) {
+    try {
+      if (change.hasVariants) {
+        await Product.updateOne(
+          {
+            _id: change.productId,
+            variants: {
+              $elemMatch: {
+                size: change.itemSize,
+                color: change.itemColor,
+              },
+            },
+          },
+          {
+            $inc: {
+              'variants.$.stock': change.qty,
+              stock: change.qty,
+            },
+          }
+        );
+      } else {
+        await Product.updateOne(
+          { _id: change.productId },
+          { $inc: { stock: change.qty } }
+        );
+      }
+    } catch (rbErr) {
+      console.error(`Lỗi rollback tồn kho sản phẩm ${change.productId}:`, rbErr);
+    }
+  }
+};
+
+// ============================================
 // TẠO ĐƠN HÀNG MỚI (CUSTOMER CHECKOUT) - POST /api/orders
 // ============================================
 const createOrder = async (req, res) => {
@@ -233,14 +306,24 @@ const createOrder = async (req, res) => {
       });
     }
 
-    // Kiểm tra và tính tiền từng sản phẩm
+    // Bước 1: Kiểm tra toàn bộ sản phẩm & tồn kho trước (CHƯA trừ kho trong DB)
     let totalAmount = 0;
     const validatedItems = [];
-    // Lưu thay đổi để rollback nếu cần
-    const stockChanges = [];
+    const consolidatedChangesMap = new Map();
+    const productCache = new Map();
+    const reservedStockMap = new Map();
 
     for (const item of items) {
-      const product = await Product.findById(item.product);
+      const prodKey = String(item.product || '').trim().toLowerCase();
+      let product = productCache.get(prodKey);
+      if (!product) {
+        product = await Product.findById(item.product);
+        if (product) {
+          productCache.set(prodKey, product);
+          productCache.set(String(product._id).toLowerCase(), product);
+        }
+      }
+
       if (!product) {
         return res.status(400).json({
           success: false,
@@ -255,14 +338,20 @@ const createOrder = async (req, res) => {
         });
       }
 
-      const qty = parseInt(item.quantity) || 1;
-      if (qty <= 0) {
+      const qty =
+        item.quantity === undefined || item.quantity === null
+          ? 1
+          : typeof item.quantity === 'boolean'
+            ? NaN
+            : Number(item.quantity);
+      if (!Number.isInteger(qty) || qty <= 0) {
         return res.status(400).json({
           success: false,
-          message: `Số lượng sản phẩm "${product.name}" phải lớn hơn 0`,
+          message: `Số lượng sản phẩm "${product.name}" phải là số nguyên lớn hơn 0`,
         });
       }
 
+      const canonicalProdId = String(product._id);
       const hasVariants = product.variants && product.variants.length > 0;
       const itemSize = item.size ? item.size.trim() : '';
       const itemColor = item.color ? item.color.trim() : '';
@@ -286,28 +375,60 @@ const createOrder = async (req, res) => {
           });
         }
 
-        if ((variant.stock || 0) < qty) {
+        const reserveKey = JSON.stringify([canonicalProdId, itemSize, itemColor]);
+        const alreadyReserved = reservedStockMap.get(reserveKey) || 0;
+        const remainingStock = (variant.stock || 0) - alreadyReserved;
+
+        if (remainingStock < qty) {
           return res.status(400).json({
             success: false,
             message: `Sản phẩm "${product.name}" (size ${itemSize}, màu ${itemColor}) chỉ còn ${variant.stock} ${product.unit || 'cái'} trong kho`,
           });
         }
 
-        // Trừ stock biến thể
-        variant.stock -= qty;
-        stockChanges.push({ product, qty, itemSize, itemColor, hasVariants: true });
+        reservedStockMap.set(reserveKey, alreadyReserved + qty);
+        const existingChange = consolidatedChangesMap.get(reserveKey);
+        if (existingChange) {
+          existingChange.qty += qty;
+        } else {
+          consolidatedChangesMap.set(reserveKey, {
+            productId: product._id,
+            productName: product.name,
+            unit: product.unit || 'cái',
+            qty,
+            itemSize,
+            itemColor,
+            hasVariants: true,
+          });
+        }
       } else {
         // Sản phẩm không có biến thể → kiểm tra stock chung
-        if (product.stock < qty) {
+        const reserveKey = JSON.stringify([canonicalProdId, '__base__']);
+        const alreadyReserved = reservedStockMap.get(reserveKey) || 0;
+        const remainingStock = (product.stock || 0) - alreadyReserved;
+
+        if (remainingStock < qty) {
           return res.status(400).json({
             success: false,
             message: `Sản phẩm "${product.name}" chỉ còn ${product.stock} ${product.unit || 'cái'} trong kho, không đủ đáp ứng`,
           });
         }
 
-        // Trừ stock chung
-        product.stock -= qty;
-        stockChanges.push({ product, qty, itemSize, itemColor, hasVariants: false });
+        reservedStockMap.set(reserveKey, alreadyReserved + qty);
+        const existingChange = consolidatedChangesMap.get(reserveKey);
+        if (existingChange) {
+          existingChange.qty += qty;
+        } else {
+          consolidatedChangesMap.set(reserveKey, {
+            productId: product._id,
+            productName: product.name,
+            unit: product.unit || 'cái',
+            qty,
+            itemSize: '',
+            itemColor: '',
+            hasVariants: false,
+          });
+        }
       }
 
       const itemTotal = product.price * qty;
@@ -326,18 +447,17 @@ const createOrder = async (req, res) => {
         quantity: qty,
         total: itemTotal,
       });
-
-      // Lưu product (pre-save hook tính tổng stock nếu có variants)
-      await product.save();
     }
 
+    // Bước 2: Kiểm tra giá trị đơn tối thiểu (chưa trừ kho nên return an toàn)
     if (totalAmount < 100000) {
       return res.status(400).json({
         success: false,
         message: 'Chính sách cửa hàng: Đơn hàng phải có tổng tiền từ 100.000 ₫ trở lên',
       });
     }
-    // Xác thực phí vận chuyển GHN tại backend nếu có thông tin quận/huyện và phường/xã
+
+    // Bước 3: Xác thực phí vận chuyển GHN tại backend nếu có thông tin quận/huyện và phường/xã
     let shippingFee = 0;
     if (customer.districtId && customer.wardCode) {
       try {
@@ -356,14 +476,12 @@ const createOrder = async (req, res) => {
       }
     }
 
-
-
     // Luôn gắn customerId từ tài khoản đã đăng nhập (JWT)
     const customerId = req.user.userId;
 
     const subtotal = totalAmount; // Tổng tiền hàng trước khi giảm
 
-    // Tính toán khuyến mãi tối ưu trên backend (không tin tưởng giá/discount từ frontend)
+    // Bước 4: Tính toán và kiểm tra khuyến mãi tối ưu trên backend (chưa trừ kho nên return an toàn)
     const promoEvaluation = await evaluateBestPromotion({
       items: validatedItems,
       voucherCode: voucherCode ? voucherCode.trim() : '',
@@ -372,26 +490,17 @@ const createOrder = async (req, res) => {
       now: new Date(),
     });
 
-    // Nếu khách hàng nhập mã voucher hoặc chọn khuyến mãi cụ thể nhưng không hợp lệ -> báo lỗi chi tiết và rollback tồn kho
-    const isVoucherInvalid = voucherCode && voucherCode.trim() && promoEvaluation.voucherResult && !promoEvaluation.voucherResult.valid;
-    const isSpecificPromoInvalid = promotionId && promoEvaluation.specificResult && !promoEvaluation.specificResult.valid;
+    // Nếu khách hàng nhập mã voucher hoặc chọn khuyến mãi cụ thể nhưng không hợp lệ -> báo lỗi chi tiết
+    const isVoucherInvalid =
+      voucherCode && voucherCode.trim() && promoEvaluation.voucherResult && !promoEvaluation.voucherResult.valid;
+    const isSpecificPromoInvalid =
+      promotionId && promoEvaluation.specificResult && !promoEvaluation.specificResult.valid;
 
     if (isVoucherInvalid || isSpecificPromoInvalid) {
-      for (const change of stockChanges) {
-        if (change.hasVariants) {
-          const v = change.product.variants.find(
-            (item) => item.size === change.itemSize && item.color === change.itemColor
-          );
-          if (v) v.stock += change.qty;
-        } else {
-          change.product.stock += change.qty;
-        }
-        await change.product.save();
-      }
-
-      const errMsg = (isVoucherInvalid ? promoEvaluation.voucherResult?.message : null) ||
-                     (isSpecificPromoInvalid ? promoEvaluation.specificResult?.message : null) ||
-                     'Khuyến mãi đã chọn không hợp lệ';
+      const errMsg =
+        (isVoucherInvalid ? promoEvaluation.voucherResult?.message : null) ||
+        (isSpecificPromoInvalid ? promoEvaluation.specificResult?.message : null) ||
+        'Khuyến mãi đã chọn không hợp lệ';
 
       return res.status(400).json({
         success: false,
@@ -407,47 +516,70 @@ const createOrder = async (req, res) => {
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const orderCode = `DH-${Date.now().toString().slice(-4)}${randomSuffix}`;
 
-    const order = await Order.create({
-      orderCode,
-      customer: {
-        customerId,
-        fullName: customer.fullName.trim(),
-        phone: customer.phone.trim(),
-        address:
-          customer.address?.trim() ||
-          [customer.streetAddress, customer.ward, customer.district, customer.province]
-            .filter(Boolean)
-            .join(', '),
-        streetAddress: customer.streetAddress?.trim() || '',
-        province: customer.province?.trim() || '',
-        provinceId: customer.provinceId ? Number(customer.provinceId) : undefined,
-        district: customer.district?.trim() || '',
-        districtId: customer.districtId ? Number(customer.districtId) : undefined,
-        ward: customer.ward?.trim() || '',
-        wardCode: customer.wardCode ? String(customer.wardCode) : '',
-      },
-      items: validatedItems,
-      subtotal,
-      discountAmount,
-      promotion: appliedPromo
-        ? {
-            promotionId: appliedPromo._id,
-            name: appliedPromo.name,
-            code: appliedPromo.code || '',
-            type: appliedPromo.type,
-            scope: appliedPromo.scope,
-            discountType: appliedPromo.discountType,
-            discountValue: appliedPromo.discountValue,
-            discountAmount,
-          }
-        : undefined,
-      shippingFee,
-      totalAmount: grandTotal,
-      paymentMethod: paymentMethod || 'cod',
-      paymentStatus: 'unpaid',
-      status: 'pending',
-      notes: notes?.trim() || '',
-    });
+    // Bước 5: Mọi kiểm tra đều hợp lệ -> trừ tồn kho nguyên tử ($gte + $inc) & tạo đơn (rollback nguyên tử nếu lỗi)
+    const appliedStockChanges = [];
+    let order;
+    try {
+      for (const change of consolidatedChangesMap.values()) {
+        const result = await deductStockAtomically(change);
+        if (!result || result.modifiedCount !== 1) {
+          await rollbackAppliedStock(appliedStockChanges);
+          const variantLabel = change.hasVariants
+            ? ` (size ${change.itemSize}, màu ${change.itemColor})`
+            : '';
+          return res.status(400).json({
+            success: false,
+            message: `Sản phẩm "${change.productName}"${variantLabel} hiện không đủ tồn kho hoặc đã ngừng bán, vui lòng kiểm tra lại giỏ hàng`,
+          });
+        }
+        appliedStockChanges.push(change);
+      }
+
+      order = await Order.create({
+        orderCode,
+        customer: {
+          customerId,
+          fullName: customer.fullName.trim(),
+          phone: customer.phone.trim(),
+          address:
+            customer.address?.trim() ||
+            [customer.streetAddress, customer.ward, customer.district, customer.province]
+              .filter(Boolean)
+              .join(', '),
+          streetAddress: customer.streetAddress?.trim() || '',
+          province: customer.province?.trim() || '',
+          provinceId: customer.provinceId ? Number(customer.provinceId) : undefined,
+          district: customer.district?.trim() || '',
+          districtId: customer.districtId ? Number(customer.districtId) : undefined,
+          ward: customer.ward?.trim() || '',
+          wardCode: customer.wardCode ? String(customer.wardCode) : '',
+        },
+        items: validatedItems,
+        subtotal,
+        discountAmount,
+        promotion: appliedPromo
+          ? {
+              promotionId: appliedPromo._id,
+              name: appliedPromo.name,
+              code: appliedPromo.code || '',
+              type: appliedPromo.type,
+              scope: appliedPromo.scope,
+              discountType: appliedPromo.discountType,
+              discountValue: appliedPromo.discountValue,
+              discountAmount,
+            }
+          : undefined,
+        shippingFee,
+        totalAmount: grandTotal,
+        paymentMethod: paymentMethod || 'cod',
+        paymentStatus: 'unpaid',
+        status: 'pending',
+        notes: notes?.trim() || '',
+      });
+    } catch (commitErr) {
+      await rollbackAppliedStock(appliedStockChanges);
+      throw commitErr;
+    }
 
     // Ghi nhận lượt sử dụng khuyến mãi nếu có
     if (appliedPromo && discountAmount > 0) {
