@@ -14,6 +14,11 @@ export const getCustomerById = (id) => {
   return api.get(`/customers/${id}`);
 };
 
+// Lấy danh sách đơn hàng & thống kê đơn của khách hàng
+export const getCustomerOrders = (id, params = {}) => {
+  return api.get(`/customers/${id}/orders`, { params });
+};
+
 // Cập nhật thông tin / trạng thái khóa tài khoản khách hàng
 export const updateCustomer = (id, data) => {
   return api.put(`/customers/${id}`, data);

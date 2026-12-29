@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { getCustomers, updateCustomer, deleteCustomer } from '../../../services/customerApi';
 import CustomerFormModal from './CustomerFormModal';
 
@@ -62,6 +63,15 @@ const formatDate = (dateStr) => {
   });
 };
 
+const formatCurrency = (val) =>
+  new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0);
+
+const ShoppingBagIcon = () => (
+  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 10.5V6a3.75 3.75 0 10-7.5 0v4.5m11.356-1.993l1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 01-1.12-1.243l1.264-12A1.125 1.125 0 015.513 7.5h12.974c.576 0 1.059.435 1.119 1.007zM8.625 10.5a.375.375 0 11-.75 0 .375.375 0 01.75 0zm7.5 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" />
+  </svg>
+);
+
 const CustomersPage = () => {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -76,8 +86,14 @@ const CustomersPage = () => {
   });
 
   const [editingCustomer, setEditingCustomer] = useState(null);
+  const [customerModalTab, setCustomerModalTab] = useState('orders'); // 'orders' | 'info'
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  const openCustomerDetail = (cust, tab = 'orders') => {
+    setCustomerModalTab(tab);
+    setEditingCustomer(cust);
+  };
 
   const fetchCustomers = useCallback(async () => {
     setLoading(true);
@@ -216,14 +232,27 @@ const CustomersPage = () => {
                 <th>Khách hàng</th>
                 <th>Email đăng nhập</th>
                 <th>Số điện thoại</th>
+                <th className="whitespace-nowrap">Thống kê đơn hàng</th>
                 <th>Trạng thái tài khoản</th>
                 <th>Ngày đăng ký</th>
                 <th className="text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {customers.map((cust, index) => (
-                <tr key={cust._id}>
+              {customers.map((cust, index) => {
+                const stats = cust.orderStats || {};
+                const totalOrders = stats.totalOrders || 0;
+                const deliveredOrders = stats.deliveredOrders || 0;
+                const cancelledOrders = stats.cancelledOrders || 0;
+                const isHighCancel = cancelledOrders >= 2 && cancelledOrders >= deliveredOrders;
+
+                return (
+                <tr
+                  key={cust._id}
+                  onClick={() => openCustomerDetail(cust, 'orders')}
+                  className="cursor-pointer hover:bg-gray-50/90 transition-colors"
+                  title="Nhấn vào dòng để xem lịch sử đơn hàng & thông tin khách hàng"
+                >
                   <td>
                     <span className="text-gray-400 text-xs">
                       {(pagination.page - 1) * pagination.limit + index + 1}
@@ -231,30 +260,63 @@ const CustomersPage = () => {
                   </td>
                   <td>
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs uppercase">
+                      <div className="w-8 h-8 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center font-bold text-xs uppercase shrink-0">
                         {cust.fullName ? cust.fullName.charAt(0) : 'U'}
                       </div>
-                      <span className="font-semibold text-gray-900">{cust.fullName}</span>
+                      <span className="font-semibold text-gray-900 whitespace-nowrap">{cust.fullName}</span>
                     </div>
                   </td>
                   <td>
                     <span className="text-gray-700 text-sm">{cust.email}</span>
                   </td>
                   <td>
-                    <span className="text-gray-600 text-sm tabular-nums">
+                    <span className="text-gray-600 text-sm tabular-nums whitespace-nowrap">
                       {cust.phone || '—'}
                     </span>
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
+                    {totalOrders === 0 ? (
+                      <span className="text-xs text-gray-400 italic">Chưa có đơn</span>
+                    ) : (
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className="font-bold text-gray-900 tabular-nums">{totalOrders} đơn</span>
+                          <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded text-[10px] font-semibold tabular-nums">
+                            {deliveredOrders} giao
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.2 rounded text-[10px] font-semibold border tabular-nums ${
+                              isHighCancel
+                                ? 'text-red-700 bg-red-50 border-red-200'
+                                : 'text-gray-600 bg-gray-100 border-gray-200'
+                            }`}
+                          >
+                            {cancelledOrders} hủy
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-gray-500 tabular-nums">
+                          Chi tiêu: <b className="text-teal-700">{formatCurrency(stats.totalSpent)}</b>
+                        </p>
+                      </div>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap">
                     <span className={`badge ${cust.status === 'active' ? 'badge-success' : 'badge-danger'}`}>
                       {cust.status === 'active' ? 'Hoạt động' : 'Đã bị khóa'}
                     </span>
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap">
                     <span className="text-gray-500 text-sm">{formatDate(cust.createdAt)}</span>
                   </td>
-                  <td>
+                  <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => openCustomerDetail(cust, 'orders')}
+                        className="p-2 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
+                        title="Xem lịch sử đơn hàng & thống kê"
+                      >
+                        <ShoppingBagIcon />
+                      </button>
                       <button
                         onClick={() => handleToggleBlock(cust)}
                         className={`p-2 rounded-lg transition-all ${
@@ -267,7 +329,7 @@ const CustomersPage = () => {
                         {cust.status === 'blocked' ? <UnlockIcon /> : <LockIcon />}
                       </button>
                       <button
-                        onClick={() => setEditingCustomer(cust)}
+                        onClick={() => openCustomerDetail(cust, 'info')}
                         className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-all"
                         title="Xem & Chỉnh sửa"
                       >
@@ -283,7 +345,8 @@ const CustomersPage = () => {
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -318,7 +381,9 @@ const CustomersPage = () => {
       {editingCustomer && (
         <CustomerFormModal
           customer={editingCustomer}
+          initialTab={customerModalTab}
           onClose={() => setEditingCustomer(null)}
+          onOrderUpdated={fetchCustomers}
           onSuccess={() => {
             setEditingCustomer(null);
             fetchCustomers();
@@ -327,33 +392,35 @@ const CustomersPage = () => {
       )}
 
       {/* Modal xác nhận xóa */}
-      {deleteConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-black/30 animate-fade-in" onClick={() => !deleting && setDeleteConfirm(null)} />
-          <div className="relative bg-white rounded-[var(--radius-md)] p-6 max-w-sm w-full shadow-lg">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Xác nhận xóa tài khoản</h3>
-            <p className="text-sm text-gray-600 mb-6">
-              Bạn có chắc muốn xóa tài khoản khách hàng <strong>{deleteConfirm.fullName}</strong> ({deleteConfirm.email})?
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                disabled={deleting}
-                className="h-9 px-4 text-sm font-medium border border-gray-300 rounded-lg"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="h-9 px-4 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700"
-              >
-                {deleting ? 'Đang xóa...' : 'Xóa'}
-              </button>
+      {deleteConfirm &&
+        createPortal(
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-xs animate-fade-in" onClick={() => !deleting && setDeleteConfirm(null)} />
+            <div className="relative bg-white rounded-[var(--radius-md)] p-6 max-w-sm w-full shadow-xl z-10 animate-scale-in">
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Xác nhận xóa tài khoản</h3>
+              <p className="text-sm text-gray-600 mb-6">
+                Bạn có chắc muốn xóa tài khoản khách hàng <strong>{deleteConfirm.fullName}</strong> ({deleteConfirm.email})?
+              </p>
+              <div className="flex justify-end gap-3">
+                <button
+                  onClick={() => setDeleteConfirm(null)}
+                  disabled={deleting}
+                  className="h-9 px-4 text-sm font-medium border border-gray-300 rounded-lg"
+                >
+                  Hủy
+                </button>
+                <button
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="h-9 px-4 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700"
+                >
+                  {deleting ? 'Đang xóa...' : 'Xóa'}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

@@ -9,6 +9,7 @@ import { getAdminReturns } from '../../services/returnApi';
 import { getAdminPromotionStatistics } from '../../services/promotionApi';
 import StarRatingDisplay from '../../components/common/StarRatingDisplay';
 import ReviewDetailModal from './reviews/ReviewDetailModal';
+import TimeframeFilterBar, { buildTimeframeParams } from '../../components/admin/TimeframeFilterBar';
 
 // ============================================
 // ICON COMPONENTS
@@ -154,6 +155,8 @@ const systemModules = [
 // ============================================
 const AdminDashboard = () => {
   const [activeChartTab, setActiveChartTab] = useState('revenue'); // 'revenue' | 'orders'
+  const [timeFilter, setTimeFilter] = useState({ timeframe: 'all', startDate: '', endDate: '' });
+  const [chartTitle, setChartTitle] = useState('Biểu đồ doanh thu 12 tháng gần nhất (Toàn thời gian)');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -169,15 +172,16 @@ const AdminDashboard = () => {
   const [approvingId, setApprovingId] = useState(null);
   const [selectedReviewForModal, setSelectedReviewForModal] = useState(null);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = async (tfOverride = timeFilter) => {
     setLoading(true);
     setError('');
     try {
+      const tfParams = buildTimeframeParams(tfOverride);
       const [ovRes, whRes, chartRes, ordersRes, lowStockRes, revRes, promoRes, retRes] = await Promise.all([
-        getOverviewStats(),
+        getOverviewStats(tfParams),
         getWarehouseStats(),
-        getRevenueChart(),
-        getOrders({ limit: 5 }),
+        getRevenueChart(tfParams),
+        getOrders({ limit: 5, ...tfParams }),
         getProducts({ stockStatus: 'low_stock', limit: 4 }),
         getAdminReviews({ limit: 4 }),
         getAdminPromotionStatistics(),
@@ -187,6 +191,9 @@ const AdminDashboard = () => {
       setOverview(ovRes.data?.data || null);
       setWarehouseStats(whRes.data?.data?.stats || null);
       setRevenueChart(chartRes.data?.data?.chartData || []);
+      if (chartRes.data?.data?.chartTitle) {
+        setChartTitle(chartRes.data.data.chartTitle);
+      }
       setRecentOrders(ordersRes.data?.data?.orders || []);
       setLowStockList(lowStockRes.data?.data?.products || []);
       setReviewStats(revRes.data?.data || null);
@@ -229,8 +236,8 @@ const AdminDashboard = () => {
   };
 
   useEffect(() => {
-    fetchDashboardData();
-  }, []);
+    fetchDashboardData(timeFilter);
+  }, [timeFilter.timeframe, timeFilter.startDate, timeFilter.endDate]);
 
   // Tính giá trị lớn nhất cho biểu đồ
   const maxChartValue = Math.max(
@@ -241,26 +248,38 @@ const AdminDashboard = () => {
   return (
     <div className="animate-fade-in space-y-6">
       {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Dashboard tổng quan</h1>
-          <p className="text-sm text-gray-500 mt-0.5">Dữ liệu thời gian thực từ cơ sở dữ liệu hệ thống</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-xs text-gray-500 bg-white border border-gray-200 px-3 py-1.5 rounded-lg shadow-sm">
-            <ClockIcon />
-            <span>Hôm nay: {new Date().toLocaleDateString('vi-VN')}</span>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-gray-900 tracking-tight">Dashboard tổng quan</h1>
+            <p className="text-sm text-gray-500 mt-0.5">
+              Dữ liệu thời gian thực ({overview?.timeframeLabel || 'Tất cả thời gian'})
+            </p>
           </div>
-          <button
-            onClick={fetchDashboardData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-100 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
-            title="Làm mới số liệu"
-          >
-            <RefreshIcon />
-            <span>Làm mới</span>
-          </button>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-xs text-gray-500 bg-white border border-gray-200 px-3 py-1.5 rounded-lg shadow-sm">
+              <ClockIcon />
+              <span>Hôm nay: {new Date().toLocaleDateString('vi-VN')}</span>
+            </div>
+            <button
+              onClick={() => fetchDashboardData(timeFilter)}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 bg-primary-50 hover:bg-primary-100 border border-primary-100 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+              title="Làm mới số liệu"
+            >
+              <RefreshIcon />
+              <span>Làm mới</span>
+            </button>
+          </div>
         </div>
+
+        {/* Bộ lọc khoảng thời gian dùng chung */}
+        <TimeframeFilterBar
+          timeframe={timeFilter.timeframe}
+          startDate={timeFilter.startDate}
+          endDate={timeFilter.endDate}
+          onChange={setTimeFilter}
+        />
       </div>
 
       {/* Error Banner */}
@@ -529,7 +548,7 @@ const AdminDashboard = () => {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base font-semibold text-gray-900">
-                {activeChartTab === 'revenue' ? 'Biểu đồ doanh thu 7 ngày gần nhất' : 'Số lượng đơn hàng 7 ngày gần nhất'}
+                {activeChartTab === 'revenue' ? chartTitle : `Số lượng đơn hàng (${overview?.timeframeLabel || 'Tất cả'})`}
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">Số liệu tự động thống kê từ các đơn hàng thực tế</p>
             </div>

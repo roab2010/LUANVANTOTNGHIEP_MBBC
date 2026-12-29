@@ -249,6 +249,7 @@ const StoreModals = ({ onOrderCompleted }) => {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [appliedPromoInfo, setAppliedPromoInfo] = useState(null);
+  const [recipientMode, setRecipientMode] = useState('same'); // 'same' | 'other'
 
   // Thông tin cơ bản khách hàng
   const [customerInfo, setCustomerInfo] = useState({
@@ -457,75 +458,118 @@ const StoreModals = ({ onOrderCompleted }) => {
     }
   };
 
-  // Tự động khôi phục địa chỉ nhận hàng từ lần đặt trước của tài khoản đang đăng nhập
+  // Helper khôi phục thông tin & địa chỉ của chính tài khoản người đặt
+  const restoreSelfRecipientInfo = useCallback(
+    (forceOverwrite = false) => {
+      if (!user) return;
+      try {
+        const userIdKey = user._id || user.id;
+        const raw = userIdKey ? localStorage.getItem(`mbbc_saved_shipping_address_${userIdKey}`) : null;
+        const saved = raw ? JSON.parse(raw) : null;
+
+        setCustomerInfo((prev) => ({
+          ...prev,
+          fullName: forceOverwrite
+            ? user.fullName || saved?.fullName || ''
+            : prev.fullName || user.fullName || saved?.fullName || '',
+          phone: forceOverwrite
+            ? user.phone || saved?.phone || ''
+            : prev.phone || user.phone || saved?.phone || '',
+        }));
+
+        if (saved?.streetAddress) {
+          setStreetAddress((prev) => (forceOverwrite ? saved.streetAddress : prev || saved.streetAddress));
+        } else if (forceOverwrite) {
+          setStreetAddress('');
+        }
+
+        if (saved?.provinceId && saved?.provinceName) {
+          setSelectedProvinceId(String(saved.provinceId));
+          setSelectedProvinceName(saved.provinceName);
+
+          setIsLoadingDistricts(true);
+          getDistricts(saved.provinceId)
+            .then((resDist) => {
+              if (resDist.data?.success && Array.isArray(resDist.data.data)) {
+                setDistricts(resDist.data.data);
+
+                if (saved.districtId && saved.districtName) {
+                  setSelectedDistrictId(String(saved.districtId));
+                  setSelectedDistrictName(saved.districtName);
+
+                  setIsLoadingWards(true);
+                  getWards(saved.districtId)
+                    .then((resWard) => {
+                      if (resWard.data?.success && Array.isArray(resWard.data.data)) {
+                        setWards(resWard.data.data);
+
+                        if (saved.wardCode && saved.wardName) {
+                          setSelectedWardCode(String(saved.wardCode));
+                          setSelectedWardName(saved.wardName);
+                          fetchGHNFee(saved.districtId, saved.wardCode);
+                        }
+                      }
+                    })
+                    .catch((err) => console.error('Lỗi khôi phục xã:', err))
+                    .finally(() => setIsLoadingWards(false));
+                }
+              }
+            })
+            .catch((err) => console.error('Lỗi khôi phục huyện:', err))
+            .finally(() => setIsLoadingDistricts(false));
+        } else if (forceOverwrite) {
+          setSelectedProvinceId('');
+          setSelectedProvinceName('');
+          setSelectedDistrictId('');
+          setSelectedDistrictName('');
+          setSelectedWardCode('');
+          setSelectedWardName('');
+          setDistricts([]);
+          setWards([]);
+          setShippingFee(null);
+          setShippingFeeError('');
+        }
+      } catch (e) {
+        console.warn('Lỗi đọc địa chỉ đã lưu:', e);
+      }
+    },
+    [user, fetchGHNFee]
+  );
+
+  // Tự động khôi phục địa chỉ nhận hàng khi mở Checkout (mặc định: giống người đặt)
   useEffect(() => {
     if (!isCheckoutOpen || !user) return;
+    setRecipientMode('same');
+    restoreSelfRecipientInfo(false);
+  }, [isCheckoutOpen, user, restoreSelfRecipientInfo]);
 
-    try {
-      const userIdKey = user._id || user.id;
-      const raw = userIdKey ? localStorage.getItem(`mbbc_saved_shipping_address_${userIdKey}`) : null;
-      if (!raw) return;
-      const saved = JSON.parse(raw);
-      if (!saved) return;
+  const handleSelectSameRecipient = () => {
+    setRecipientMode('same');
+    setCheckoutError('');
+    restoreSelfRecipientInfo(true);
+  };
 
-      // Điền Họ tên và SĐT nếu chưa có
-      setCustomerInfo((prev) => ({
-        ...prev,
-        fullName: prev.fullName || user.fullName || saved.fullName || '',
-        phone: prev.phone || user.phone || saved.phone || '',
-      }));
-
-      // Điền số nhà, tên đường
-      if (saved.streetAddress) {
-        setStreetAddress((prev) => prev || saved.streetAddress);
-      }
-
-      // Khôi phục Tỉnh/Thành
-      if (saved.provinceId && saved.provinceName) {
-        setSelectedProvinceId(String(saved.provinceId));
-        setSelectedProvinceName(saved.provinceName);
-
-        // Tải danh sách Quận/Huyện cho tỉnh này
-        setIsLoadingDistricts(true);
-        getDistricts(saved.provinceId)
-          .then((resDist) => {
-            if (resDist.data?.success && Array.isArray(resDist.data.data)) {
-              setDistricts(resDist.data.data);
-
-              // Khôi phục Quận/Huyện
-              if (saved.districtId && saved.districtName) {
-                setSelectedDistrictId(String(saved.districtId));
-                setSelectedDistrictName(saved.districtName);
-
-                // Tải danh sách Phường/Xã cho huyện này
-                setIsLoadingWards(true);
-                getWards(saved.districtId)
-                  .then((resWard) => {
-                    if (resWard.data?.success && Array.isArray(resWard.data.data)) {
-                      setWards(resWard.data.data);
-
-                      // Khôi phục Phường/Xã
-                      if (saved.wardCode && saved.wardName) {
-                        setSelectedWardCode(String(saved.wardCode));
-                        setSelectedWardName(saved.wardName);
-
-                        // Tự động kích hoạt tính phí ship GHN!
-                        fetchGHNFee(saved.districtId, saved.wardCode);
-                      }
-                    }
-                  })
-                  .catch((err) => console.error('Lỗi khôi phục xã:', err))
-                  .finally(() => setIsLoadingWards(false));
-              }
-            }
-          })
-          .catch((err) => console.error('Lỗi khôi phục huyện:', err))
-          .finally(() => setIsLoadingDistricts(false));
-      }
-    } catch (e) {
-      console.warn('Lỗi đọc địa chỉ đã lưu:', e);
-    }
-  }, [isCheckoutOpen, user, fetchGHNFee]);
+  const handleSelectOtherRecipient = () => {
+    ++feeRequestSeqRef.current;
+    setRecipientMode('other');
+    setCheckoutError('');
+    setCustomerInfo((prev) => ({
+      ...prev,
+      fullName: '',
+      phone: '',
+    }));
+    setSelectedProvinceId('');
+    setSelectedProvinceName('');
+    setSelectedDistrictId('');
+    setSelectedDistrictName('');
+    setSelectedWardCode('');
+    setSelectedWardName('');
+    setDistricts([]);
+    setWards([]);
+    setStreetAddress('');
+    setShippingFee(null);
+    setShippingFeeError('');
+  };
 
   // Tính lại phí nếu số lượng giỏ hàng thay đổi trong lúc đang mở modal checkout
   useEffect(() => {
@@ -620,7 +664,8 @@ const StoreModals = ({ onOrderCompleted }) => {
             streetAddress: streetAddress.trim(),
           };
           const userIdKey = user?._id || user?.id;
-          if (userIdKey) {
+          // Chỉ lưu địa chỉ mặc định nếu khách đặt cho chính mình (tránh ghi đè khi mua tặng/đặt hộ)
+          if (userIdKey && recipientMode === 'same') {
             localStorage.setItem(`mbbc_saved_shipping_address_${userIdKey}`, JSON.stringify(addressToSave));
           }
         } catch (storageErr) {
@@ -1034,6 +1079,55 @@ const StoreModals = ({ onOrderCompleted }) => {
 
             {/* Form thông tin giao hàng GHN */}
             <form onSubmit={handleCheckoutSubmit} className="space-y-3.5">
+              {/* Chọn nhanh người nhận: Giống người đặt vs Người nhận khác (Làm mới) */}
+              <div className="p-3 bg-neutral-50 border border-neutral-200 rounded space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="font-black uppercase tracking-wider text-neutral-800">
+                    Thông tin người nhận hàng
+                  </span>
+                  {user && (
+                    <span className="text-neutral-500">
+                      Người đặt: <b className="text-neutral-800">{user.fullName}</b>
+                      {user.phone ? ` · ${user.phone}` : ''}
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectSameRecipient}
+                    className={`h-9 px-3 rounded text-[11px] font-bold uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 ${
+                      recipientMode === 'same'
+                        ? 'bg-black text-white border-black shadow-xs'
+                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-black'
+                    }`}
+                  >
+                    <span>✓</span>
+                    <span>Giống thông tin người đặt</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSelectOtherRecipient}
+                    className={`h-9 px-3 rounded text-[11px] font-bold uppercase tracking-wider border transition-all flex items-center justify-center gap-1.5 ${
+                      recipientMode === 'other'
+                        ? 'bg-black text-white border-black shadow-xs'
+                        : 'bg-white text-neutral-700 border-neutral-300 hover:border-black'
+                    }`}
+                  >
+                    <span>↻</span>
+                    <span>Nhập người nhận khác (Làm mới)</span>
+                  </button>
+                </div>
+
+                {recipientMode === 'other' && (
+                  <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                    Đã xóa trắng ô nhập liệu để bạn điền thông tin người nhận mới (không ghi đè địa chỉ mặc định của bạn).
+                  </p>
+                )}
+              </div>
+
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-700 mb-1">
                   Họ và tên người nhận <span className="text-red-500">*</span>

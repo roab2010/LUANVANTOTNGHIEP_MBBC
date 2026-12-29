@@ -4,6 +4,7 @@ import { getOrders, deleteOrder } from '../../../services/orderApi';
 import OrderDetailModal from './OrderDetailModal';
 import { getVariantColorHex } from '../../../components/VariantSelect';
 import { getPaymentStatusMeta } from '../../../utils/bankHelper';
+import TimeframeFilterBar, { buildTimeframeParams } from '../../../components/admin/TimeframeFilterBar';
 
 // ============================================
 // ICONS
@@ -84,6 +85,7 @@ const OrdersPage = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get('status') || '');
   const [paymentFilter, setPaymentFilter] = useState(() => searchParams.get('paymentStatus') || '');
+  const [timeFilter, setTimeFilter] = useState({ timeframe: 'all', startDate: '', endDate: '' });
 
   useEffect(() => {
     setPaymentFilter(searchParams.get('paymentStatus') || '');
@@ -107,6 +109,7 @@ const OrdersPage = () => {
       const params = {
         page: pagination.page,
         limit: pagination.limit,
+        ...buildTimeframeParams(timeFilter),
       };
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
@@ -123,7 +126,16 @@ const OrdersPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.limit, search, statusFilter, paymentFilter]);
+  }, [
+    pagination.page,
+    pagination.limit,
+    search,
+    statusFilter,
+    paymentFilter,
+    timeFilter.timeframe,
+    timeFilter.startDate,
+    timeFilter.endDate,
+  ]);
 
   useEffect(() => {
     fetchOrders();
@@ -193,50 +205,62 @@ const OrdersPage = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <form onSubmit={handleSearch} className="relative flex-1 max-w-sm">
-          <div className="absolute left-3 top-1/2 -translate-y-1/2">
-            <SearchIcon />
-          </div>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo mã đơn, tên khách, SĐT..."
-            className="w-full h-10 pl-9 pr-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
-          />
-        </form>
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <form onSubmit={handleSearch} className="relative flex-1 max-w-sm">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2">
+              <SearchIcon />
+            </div>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm theo mã đơn, tên khách, SĐT..."
+              className="w-full h-10 pl-9 pr-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
+            />
+          </form>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="pending">Chờ xác nhận</option>
+            <option value="processing">Đang xử lý</option>
+            <option value="shipping">Đang giao hàng</option>
+            <option value="delivered">Giao thành công</option>
+            <option value="cancelled">Đã hủy</option>
+          </select>
+
+          <select
+            value={paymentFilter}
+            onChange={(e) => {
+              setPaymentFilter(e.target.value);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
+          >
+            <option value="">Tất cả thanh toán</option>
+            <option value="paid">Đã thanh toán</option>
+            <option value="unpaid">Chưa thanh toán</option>
+            <option value="refund_pending">Chờ hoàn tiền</option>
+            <option value="refunded">Đã hoàn tiền</option>
+          </select>
+        </div>
+
+        <TimeframeFilterBar
+          timeframe={timeFilter.timeframe}
+          startDate={timeFilter.startDate}
+          endDate={timeFilter.endDate}
+          onChange={(nextTf) => {
+            setTimeFilter(nextTf);
             setPagination((prev) => ({ ...prev, page: 1 }));
           }}
-          className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="pending">Chờ xác nhận</option>
-          <option value="processing">Đang xử lý</option>
-          <option value="shipping">Đang giao hàng</option>
-          <option value="delivered">Giao thành công</option>
-          <option value="cancelled">Đã hủy</option>
-        </select>
-
-        <select
-          value={paymentFilter}
-          onChange={(e) => {
-            setPaymentFilter(e.target.value);
-            setPagination((prev) => ({ ...prev, page: 1 }));
-          }}
-          className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500 focus:ring-[3px] focus:ring-primary-500/15 transition-all duration-200"
-        >
-          <option value="">Tất cả thanh toán</option>
-          <option value="paid">Đã thanh toán</option>
-          <option value="unpaid">Chưa thanh toán</option>
-          <option value="refund_pending">Chờ hoàn tiền</option>
-          <option value="refunded">Đã hoàn tiền</option>
-        </select>
+        />
       </div>
 
       {/* Error alert */}
@@ -292,7 +316,15 @@ const OrdersPage = () => {
                     </span>
                   </td>
                   <td>
-                    <span className="font-semibold text-gray-900 font-mono">{order.orderCode}</span>
+                    <span className="font-semibold text-gray-900 font-mono block">{order.orderCode}</span>
+                    {order.adminNote && (
+                      <span
+                        className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 max-w-[140px] truncate"
+                        title={`Ghi chú nội bộ: ${order.adminNote}`}
+                      >
+                        📝 Có ghi chú nội bộ
+                      </span>
+                    )}
                   </td>
                   <td>
                     <p className="font-medium text-gray-900">{order.customer?.fullName}</p>

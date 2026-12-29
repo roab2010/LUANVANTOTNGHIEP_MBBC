@@ -236,6 +236,20 @@ const orderSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    adminNote: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    adminNoteUpdatedAt: {
+      type: Date,
+      default: null,
+    },
+    adminNoteUpdatedBy: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   {
     timestamps: true,

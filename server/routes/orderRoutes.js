@@ -6,6 +6,7 @@ const {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  updateOrderAdminNote,
   cancelMyOrder,
   deleteOrder,
 } = require('../controllers/orderController');
@@ -34,6 +35,7 @@ router.put('/:id/refund-bank-info', authenticateToken, submitRefundBankInfo);
 // 4. Các routes dành riêng cho Quản trị viên (Admin)
 router.get('/', authenticateToken, requireAdmin, getOrders);
 router.put('/:id/status', authenticateToken, requireAdmin, updateOrderStatus);
+router.put('/:id/admin-note', authenticateToken, requireAdmin, updateOrderAdminNote);
 router.put('/:id/confirm-refund', authenticateToken, requireAdmin, confirmManualRefund);
 router.delete('/:id', authenticateToken, requireAdmin, deleteOrder);
 

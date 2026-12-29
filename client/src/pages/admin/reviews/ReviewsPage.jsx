@@ -370,7 +370,12 @@ const ReviewsPage = () => {
                   const cust = rev.userId;
 
                   return (
-                    <tr key={rev._id} className="hover:bg-gray-50/70 transition-colors">
+                    <tr
+                      key={rev._id}
+                      onClick={() => setSelectedReview(rev)}
+                      className="hover:bg-gray-50/90 transition-colors cursor-pointer"
+                      title="Nhấn vào dòng để xem chi tiết & kiểm duyệt đánh giá"
+                    >
                       {/* Sản phẩm */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2.5">
@@ -463,7 +468,7 @@ const ReviewsPage = () => {
                       </td>
 
                       {/* Thao tác */}
-                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
+                      <td className="py-3 px-4 text-right whitespace-nowrap space-x-2" onClick={(e) => e.stopPropagation()}>
                         {/* Nút Duyệt nhanh nếu PENDING */}
                         {rev.status === 'PENDING' && (
                           <button

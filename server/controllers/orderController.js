@@ -6,6 +6,7 @@ const Promotion = require('../models/Promotion');
 const PromotionUsage = require('../models/PromotionUsage');
 const ghnService = require('../services/ghnService');
 const { logActivity } = require('../services/activityLogService');
+const { buildDateMatchFilter } = require('../utils/dateRangeHelper');
 const { sendOrderConfirmationEmail } = require('../services/emailService');
 const { notifyCustomerRefundPending } = require('./orderRefundController');
 const { generateOrderPDF } = require('../services/pdfService');
@@ -34,6 +35,11 @@ const getOrders = async (req, res) => {
 
     if (paymentStatus && ['unpaid', 'paid', 'refund_pending', 'refunded'].includes(paymentStatus)) {
       filter.paymentStatus = paymentStatus;
+    }
+
+    const dateFilter = buildDateMatchFilter(req.query, 'createdAt');
+    if (dateFilter.createdAt) {
+      filter.createdAt = dateFilter.createdAt;
     }
 
     const pageNum = parseInt(page) || 1;
@@ -92,6 +98,7 @@ const getMyOrders = async (req, res) => {
 
     const [orders, total] = await Promise.all([
       Order.find(filter)
+        .select('-adminNote -adminNoteUpdatedAt -adminNoteUpdatedBy')
         .populate('items.product', 'name image images variants stock')
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -176,7 +183,7 @@ const getOrderById = async (req, res) => {
       });
     }
 
-    // Nếu là customer, chỉ xem được đơn của chính mình
+    // Nếu là customer, chỉ xem được đơn của chính mình và ẩn ghi chú xử lý nội bộ của Admin
     if (req.user.role === 'customer') {
       if (!order.customer.customerId || order.customer.customerId.toString() !== req.user.userId.toString()) {
         return res.status(403).json({
@@ -184,6 +191,14 @@ const getOrderById = async (req, res) => {
           message: 'Bạn không có quyền xem đơn hàng này',
         });
       }
+      const safeOrder = order.toObject();
+      delete safeOrder.adminNote;
+      delete safeOrder.adminNoteUpdatedAt;
+      delete safeOrder.adminNoteUpdatedBy;
+      return res.json({
+        success: true,
+        data: { order: safeOrder },
+      });
     }
 
     res.json({
@@ -1123,6 +1138,75 @@ const cancelExpiredUnpaidVnpayOrders = async () => {
 };
 
 // ============================================
+// CẬP NHẬT GHI CHÚ NỘI BỘ ADMIN - PUT /api/orders/:id/admin-note
+// ============================================
+const updateOrderAdminNote = async (req, res) => {
+  try {
+    const rawNote = typeof req.body?.adminNote === 'string' ? req.body.adminNote : '';
+    const cleanedNote = rawNote.trim();
+
+    if (cleanedNote.length > 1000) {
+      return res.status(400).json({
+        success: false,
+        message: 'Ghi chú nội bộ tối đa 1000 ký tự',
+      });
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy đơn hàng',
+      });
+    }
+
+    const oldNote = order.adminNote || '';
+    order.adminNote = cleanedNote;
+    order.adminNoteUpdatedAt = new Date();
+    order.adminNoteUpdatedBy = req.user.fullName || 'Quản trị viên';
+    await order.save();
+
+    await order.populate('items.product', 'name image images variants stock');
+
+    logActivity({
+      req,
+      action: 'UPDATE',
+      module: 'ORDER',
+      targetType: 'Order',
+      targetId: order._id,
+      targetName: order.orderCode,
+      description: `Cập nhật ghi chú xử lý nội bộ cho đơn hàng "${order.orderCode}"`,
+      changes: [
+        {
+          field: 'adminNote',
+          fieldNameVi: 'Ghi chú xử lý nội bộ',
+          oldValue: oldNote || '(Trống)',
+          newValue: cleanedNote || '(Đã xóa ghi chú)',
+        },
+      ],
+    });
+
+    res.json({
+      success: true,
+      message: 'Đã lưu ghi chú xử lý nội bộ',
+      data: { order },
+    });
+  } catch (error) {
+    console.error('Lỗi cập nhật ghi chú nội bộ đơn hàng:', error);
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã ID đơn hàng không hợp lệ',
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi server, vui lòng thử lại sau',
+    });
+  }
+};
+
+// ============================================
 // XÓA ĐƠN HÀNG - DELETE /api/orders/:id
 // ============================================
 const deleteOrder = async (req, res) => {
@@ -1186,6 +1270,7 @@ module.exports = {
   getOrderById,
   createOrder,
   updateOrderStatus,
+  updateOrderAdminNote,
   cancelMyOrder,
   deleteOrder,
   VNPAY_UNPAID_TIMEOUT_MINUTES,

@@ -1,5 +1,65 @@
 const User = require('../models/User');
+const Order = require('../models/Order');
 const { logActivity, diffObjects } = require('../services/activityLogService');
+
+const EMPTY_ORDER_STATS = {
+  totalOrders: 0,
+  deliveredOrders: 0,
+  cancelledOrders: 0,
+  inProgressOrders: 0,
+  totalSpent: 0,
+};
+
+/**
+ * Thống kê tổng hợp đơn hàng theo danh sách customerId (dùng chung cho danh sách & chi tiết khách)
+ */
+const buildCustomerOrderStatsMap = async (customerIds = []) => {
+  const statsMap = new Map();
+  if (!Array.isArray(customerIds) || customerIds.length === 0) return statsMap;
+
+  const aggregated = await Order.aggregate([
+    { $match: { 'customer.customerId': { $in: customerIds } } },
+    {
+      $group: {
+        _id: '$customer.customerId',
+        totalOrders: { $sum: 1 },
+        deliveredOrders: { $sum: { $cond: [{ $eq: ['$status', 'delivered'] }, 1, 0] } },
+        cancelledOrders: { $sum: { $cond: [{ $eq: ['$status', 'cancelled'] }, 1, 0] } },
+        inProgressOrders: {
+          $sum: {
+            $cond: [{ $in: ['$status', ['pending', 'processing', 'shipping']] }, 1, 0],
+          },
+        },
+        totalSpent: {
+          $sum: {
+            $cond: [
+              {
+                $and: [
+                  { $eq: ['$status', 'delivered'] },
+                  { $ne: ['$paymentStatus', 'refunded'] },
+                ],
+              },
+              '$totalAmount',
+              0,
+            ],
+          },
+        },
+      },
+    },
+  ]);
+
+  aggregated.forEach((row) => {
+    statsMap.set(row._id.toString(), {
+      totalOrders: row.totalOrders || 0,
+      deliveredOrders: row.deliveredOrders || 0,
+      cancelledOrders: row.cancelledOrders || 0,
+      inProgressOrders: row.inProgressOrders || 0,
+      totalSpent: row.totalSpent || 0,
+    });
+  });
+
+  return statsMap;
+};
 
 // ============================================
 // LẤY DANH SÁCH KHÁCH HÀNG - GET /api/customers
@@ -37,14 +97,22 @@ const getCustomers = async (req, res) => {
         .select('-password')
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limitNum),
+        .limit(limitNum)
+        .lean(),
       User.countDocuments(filter),
     ]);
+
+    const customerIds = customers.map((c) => c._id);
+    const statsMap = await buildCustomerOrderStatsMap(customerIds);
+    const enrichedCustomers = customers.map((c) => ({
+      ...c,
+      orderStats: statsMap.get(c._id.toString()) || { ...EMPTY_ORDER_STATS },
+    }));
 
     res.json({
       success: true,
       data: {
-        customers,
+        customers: enrichedCustomers,
         pagination: {
           page: pageNum,
           limit: limitNum,
@@ -80,12 +148,85 @@ const getCustomerById = async (req, res) => {
       });
     }
 
+    const statsMap = await buildCustomerOrderStatsMap([customer._id]);
+    const orderStats = statsMap.get(customer._id.toString()) || { ...EMPTY_ORDER_STATS };
+
     res.json({
       success: true,
-      data: { customer },
+      data: { customer, orderStats },
     });
   } catch (error) {
     console.error('Lỗi lấy chi tiết khách hàng:', error);
+    if (error.name === 'CastError') {
+      return res.status(400).json({
+        success: false,
+        message: 'ID khách hàng không hợp lệ',
+      });
+    }
+    res.status(500).json({
+      success: false,
+      message: 'Lỗi server, vui lòng thử lại sau',
+    });
+  }
+};
+
+// ============================================
+// LẤY DANH SÁCH ĐƠN HÀNG & THỐNG KÊ CỦA KHÁCH HÀNG - GET /api/customers/:id/orders
+// ============================================
+const getCustomerOrders = async (req, res) => {
+  try {
+    const customer = await User.findOne({
+      _id: req.params.id,
+      role: 'customer',
+      status: { $ne: 'deleted' },
+    })
+      .select('-password')
+      .lean();
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: 'Không tìm thấy tài khoản khách hàng',
+      });
+    }
+
+    const { status, page = 1, limit = 8 } = req.query;
+    const orderFilter = { 'customer.customerId': customer._id };
+    if (status && ['pending', 'processing', 'shipping', 'delivered', 'cancelled'].includes(status)) {
+      orderFilter.status = status;
+    }
+
+    const pageNum = Math.max(1, parseInt(page) || 1);
+    const limitNum = Math.max(1, parseInt(limit) || 8);
+    const skip = (pageNum - 1) * limitNum;
+
+    const [orders, total, statsMap] = await Promise.all([
+      Order.find(orderFilter)
+        .populate('items.product', 'name image images variants stock')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Order.countDocuments(orderFilter),
+      buildCustomerOrderStatsMap([customer._id]),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        customer,
+        orderStats: statsMap.get(customer._id.toString()) || { ...EMPTY_ORDER_STATS },
+        orders,
+        pagination: {
+          page: pageNum,
+          limit: limitNum,
+          total,
+          totalPages: Math.ceil(total / limitNum),
+        },
+      },
+    });
+  } catch (error) {
+    console.error('Lỗi lấy danh sách đơn hàng của khách:', error);
     if (error.name === 'CastError') {
       return res.status(400).json({
         success: false,
@@ -248,6 +389,7 @@ const deleteCustomer = async (req, res) => {
 module.exports = {
   getCustomers,
   getCustomerById,
+  getCustomerOrders,
   updateCustomer,
   deleteCustomer,
 };

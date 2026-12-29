@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { updateAdminReturnStatus } from '../../../services/returnApi';
 import { buildVietQrUrl } from '../../../utils/bankHelper';
 
@@ -124,17 +125,17 @@ const ReturnDetailModal = ({ returnItem, onClose, onUpdated }) => {
 
   const isLocked = ['CANCELLED', 'COMPLETED', 'REJECTED'].includes(returnItem.status);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto" role="dialog" aria-modal="true">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5" role="dialog" aria-modal="true">
       {/* Backdrop mờ + bấm ra ngoài để đóng giống ProductDetailModal */}
       <div
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm animate-fade-in"
+        className="fixed inset-0 bg-black/45 backdrop-blur-sm animate-fade-in"
         onClick={() => {
           if (!submitting) onClose();
         }}
       />
 
-      <div className="relative z-10 bg-white rounded-xl shadow-2xl border border-gray-100 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-scale-in">
+      <div className="relative z-10 bg-white rounded-xl shadow-2xl border border-gray-100 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-scale-in">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 bg-gray-50 shrink-0">
           <div>
@@ -594,7 +595,8 @@ const ReturnDetailModal = ({ returnItem, onClose, onUpdated }) => {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

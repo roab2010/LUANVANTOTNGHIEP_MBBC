@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { createCategory, updateCategory } from '../../../services/categoryApi';
 
 // ============================================
@@ -116,13 +117,13 @@ const CategoryFormModal = ({ category, existingCategories = [], onClose, onSucce
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       {/* Overlay */}
-      <div className="absolute inset-0 bg-black/30 animate-fade-in" onClick={() => !loading && onClose()} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-md animate-scale-in">
+      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-md z-10 animate-scale-in">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <h2 className="text-lg font-semibold text-gray-900">
@@ -223,7 +224,8 @@ const CategoryFormModal = ({ category, existingCategories = [], onClose, onSucce
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

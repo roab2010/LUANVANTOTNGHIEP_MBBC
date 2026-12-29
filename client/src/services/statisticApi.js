@@ -4,18 +4,18 @@ import api from './api';
 // STATISTIC API SERVICE
 // ============================================
 
-export const getOverviewStats = () => {
-  return api.get('/statistics/overview');
+export const getOverviewStats = (params = {}) => {
+  return api.get('/statistics/overview', { params });
 };
 
-export const getRevenueChart = () => {
-  return api.get('/statistics/revenue-chart');
+export const getRevenueChart = (params = {}) => {
+  return api.get('/statistics/revenue-chart', { params });
 };
 
-export const getTopProducts = () => {
-  return api.get('/statistics/top-products');
+export const getTopProducts = (params = {}) => {
+  return api.get('/statistics/top-products', { params });
 };
 
-export const getOrderStatusDistribution = () => {
-  return api.get('/statistics/order-status');
+export const getOrderStatusDistribution = (params = {}) => {
+  return api.get('/statistics/order-status', { params });
 };

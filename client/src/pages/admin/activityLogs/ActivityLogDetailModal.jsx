@@ -1,3 +1,5 @@
+import { createPortal } from 'react-dom';
+
 const CloseIcon = () => (
   <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -94,16 +96,16 @@ const getRoleBadge = (role) => {
 const ActivityLogDetailModal = ({ log, onClose }) => {
   if (!log) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/40 animate-fade-in" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in" onClick={onClose} />
 
       {/* Modal Dialog */}
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-scale-in border border-gray-200 z-10">
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-scale-in border border-gray-200 z-10">
         
         {/* Header */}
-        <div className="sticky top-0 bg-white z-10 flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="bg-white shrink-0 flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-bold text-gray-900 tracking-tight">Chi tiết nhật ký hoạt động</h2>
             {getActionBadge(log.action)}
@@ -128,7 +130,7 @@ const ActivityLogDetailModal = ({ log, onClose }) => {
         </div>
 
         {/* Content Body */}
-        <div className="p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Mô tả hoạt động */}
           <div className="p-4 bg-gray-50 rounded-xl border border-gray-200/80">
             <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">Mô tả hành động</p>
@@ -248,7 +250,7 @@ const ActivityLogDetailModal = ({ log, onClose }) => {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end px-6 py-3.5 border-t border-gray-100 bg-gray-50/50">
+        <div className="flex items-center justify-end px-6 py-3.5 border-t border-gray-100 bg-gray-50/50 shrink-0">
           <button
             type="button"
             onClick={onClose}
@@ -258,7 +260,8 @@ const ActivityLogDetailModal = ({ log, onClose }) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

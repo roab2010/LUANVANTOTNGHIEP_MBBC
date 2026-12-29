@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const StockHistory = require('../models/StockHistory');
 const { uploadToCloudinary } = require('../config/cloudinary');
 const { logActivity } = require('../services/activityLogService');
+const { buildDateMatchFilter } = require('../utils/dateRangeHelper');
 const { sendReturnStatusEmail } = require('../services/emailService');
 
 const RETURN_WINDOW_DAYS = 7;
@@ -536,9 +537,20 @@ const getAdminReturnRequests = async (req, res) => {
       ];
     }
 
+    const dateFilter = buildDateMatchFilter(req.query, 'createdAt');
+    if (dateFilter.createdAt) {
+      filter.createdAt = dateFilter.createdAt;
+    }
+
     const pageNum = parseInt(page, 10) || 1;
     const limitNum = parseInt(limit, 10) || 10;
     const skip = (pageNum - 1) * limitNum;
+
+    const aggregatePipeline = [];
+    if (dateFilter.createdAt) {
+      aggregatePipeline.push({ $match: { createdAt: dateFilter.createdAt } });
+    }
+    aggregatePipeline.push({ $group: { _id: '$status', count: { $sum: 1 } } });
 
     const [returns, total, statusCounts] = await Promise.all([
       ReturnRequest.find(filter)
@@ -550,9 +562,7 @@ const getAdminReturnRequests = async (req, res) => {
         .limit(limitNum)
         .lean(),
       ReturnRequest.countDocuments(filter),
-      ReturnRequest.aggregate([
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]),
+      ReturnRequest.aggregate(aggregatePipeline),
     ]);
 
     const counts = {

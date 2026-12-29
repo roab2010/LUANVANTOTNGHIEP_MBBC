@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { getStockHistoryByProduct } from '../../../services/warehouseApi';
 
 // ============================================
@@ -100,13 +101,13 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
     stockBadge = { label: 'Sắp hết hàng', bg: 'bg-amber-50 text-amber-700 border-amber-200' };
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 overflow-y-auto">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5">
       {/* Backdrop */}
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-sm animate-fade-in" onClick={onClose} />
 
       {/* Modal Container */}
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-6xl max-h-[92vh] flex flex-col z-10 animate-scale-in overflow-hidden border border-gray-100">
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col z-10 animate-scale-in overflow-hidden border border-gray-100">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70 shrink-0">
           <div className="flex items-center gap-3">
@@ -341,7 +342,7 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
                   )}
                 </div>
               </div>
-              <div className="border border-gray-200 rounded-xl overflow-hidden bg-white shadow-2xs">
+              <div className="border border-gray-200 rounded-xl overflow-x-auto bg-white shadow-2xs">
                 <table className="w-full text-xs">
                   <thead className="bg-gray-50 border-b border-gray-200 text-gray-600">
                     <tr>
@@ -601,7 +602,8 @@ const ProductDetailModal = ({ product, onClose, onOpenImport, onOpenExport, onOp
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

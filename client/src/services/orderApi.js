@@ -24,6 +24,10 @@ export const updateOrderStatus = (id, data) => {
   return api.put(`/orders/${id}/status`, data);
 };
 
+export const updateOrderAdminNote = (id, data) => {
+  return api.put(`/orders/${id}/admin-note`, data);
+};
+
 export const cancelMyOrder = (id, data = {}) => {
   return api.put(`/orders/${id}/cancel`, data);
 };

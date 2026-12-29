@@ -61,14 +61,24 @@ const CheckoutPromoCode = ({
         const pool = [];
         const seenIds = new Set();
 
-        // 1. Voucher khách ĐÃ LƯU trong kho cá nhân
-        if (savedRes.data?.success && Array.isArray(savedRes.data.data?.usable)) {
-          savedRes.data.data.usable.forEach((p) => {
-            if (!seenIds.has(p._id)) {
-              seenIds.add(p._id);
-              pool.push({ ...p, source: 'saved' });
-            }
-          });
+        // 1. Voucher khách ĐÃ LƯU trong kho cá nhân (gồm cả khả dụng và đã dùng hết lượt để hiển thị trạng thái mờ)
+        if (savedRes.data?.success) {
+          if (Array.isArray(savedRes.data.data?.usable)) {
+            savedRes.data.data.usable.forEach((p) => {
+              if (!seenIds.has(p._id)) {
+                seenIds.add(p._id);
+                pool.push({ ...p, source: 'saved' });
+              }
+            });
+          }
+          if (Array.isArray(savedRes.data.data?.used)) {
+            savedRes.data.data.used.forEach((p) => {
+              if (!seenIds.has(p._id) && p.computedStatus === 'active') {
+                seenIds.add(p._id);
+                pool.push({ ...p, source: 'saved', isUserLimitReached: true });
+              }
+            });
+          }
         }
 
         // 2. Khuyến mãi TỰ ĐỘNG đang hoạt động (không lấy voucher nhập mã chưa lưu)
@@ -99,7 +109,35 @@ const CheckoutPromoCode = ({
           return {
             ...promo,
             isEligible: false,
+            isExhausted: false,
             reason: 'Chương trình chưa diễn ra hoặc đã kết thúc',
+          };
+        }
+
+        // 2. Đã dùng hết lượt cá nhân hoặc hết tổng lượt chương trình
+        const hasPerUserLimit =
+          promo.perUserLimit !== null && promo.perUserLimit !== undefined && promo.perUserLimit > 0;
+        const userUsedCount = promo.userUsedCount || 0;
+        if (promo.isUserLimitReached || (hasPerUserLimit && userUsedCount >= promo.perUserLimit)) {
+          return {
+            ...promo,
+            isEligible: false,
+            isExhausted: true,
+            reasonCode: 'USER_LIMIT_REACHED',
+            reason: `Bạn đã dùng hết ${userUsedCount || promo.perUserLimit}/${promo.perUserLimit} lượt của ưu đãi này`,
+          };
+        }
+
+        if (
+          promo.isUsageLimitReached ||
+          (promo.remainingUses !== null && promo.remainingUses !== undefined && promo.remainingUses <= 0)
+        ) {
+          return {
+            ...promo,
+            isEligible: false,
+            isExhausted: true,
+            reasonCode: 'USAGE_LIMIT_REACHED',
+            reason: 'Chương trình đã hết tổng lượt sử dụng',
           };
         }
 
@@ -155,15 +193,6 @@ const CheckoutPromoCode = ({
           }
         }
 
-        // 4. Lượt sử dụng còn lại
-        if (promo.remainingUses !== null && promo.remainingUses !== undefined && promo.remainingUses <= 0) {
-          return {
-            ...promo,
-            isEligible: false,
-            reason: 'Mã đã hết lượt sử dụng',
-          };
-        }
-
         // Tính ước tính mức giảm
         let estDiscount = 0;
         if (promo.discountType === 'percentage') {
@@ -178,14 +207,17 @@ const CheckoutPromoCode = ({
         return {
           ...promo,
           isEligible: true,
+          isExhausted: false,
           reason: 'Đủ điều kiện áp dụng',
           estimatedDiscount: estDiscount,
         };
       })
       .sort((a, b) => {
-        // Đủ điều kiện lên trên đầu
+        // Đủ điều kiện lên đầu, tiếp theo là chưa đủ ĐK, cuối cùng là đã hết lượt
         if (a.isEligible && !b.isEligible) return -1;
         if (!a.isEligible && b.isEligible) return 1;
+        if (!a.isExhausted && b.isExhausted) return -1;
+        if (a.isExhausted && !b.isExhausted) return 1;
         return (b.estimatedDiscount || 0) - (a.estimatedDiscount || 0);
       });
   }, [availablePromos, cart, subtotal]);
@@ -421,6 +453,18 @@ const CheckoutPromoCode = ({
 
       if (res.data?.success) {
         const evalData = res.data.data;
+
+        if ((evalData.specificResult && !evalData.specificResult.valid) || !evalData.appliedPromotion) {
+          manualSelectionRef.current = { code: '', promotionId: '' };
+          setIsBad(true);
+          setErrorMessage(
+            evalData.specificResult?.message ||
+            evalData.voucherResult?.message ||
+            'Ưu đãi này đã hết lượt hoặc không đủ điều kiện áp dụng'
+          );
+          return;
+        }
+
         const newDiscount = evalData.discountAmount || 0;
         setDiscountAmount(newDiscount);
         setAppliedPromo(evalData.appliedPromotion);
@@ -551,11 +595,10 @@ const CheckoutPromoCode = ({
                     }
                   }}
                   placeholder="NHẬP MÃ VOUCHER"
-                  className={`w-full h-9 pl-3 pr-12 border rounded text-xs font-mono font-bold uppercase tracking-widest text-black focus:outline-none transition-all ${
-                    isBad
+                  className={`w-full h-9 pl-3 pr-12 border rounded text-xs font-mono font-bold uppercase tracking-widest text-black focus:outline-none transition-all ${isBad
                       ? 'border-red-500 bg-red-50/50 animate-shake'
                       : 'border-neutral-300 focus:border-black bg-white'
-                  }`}
+                    }`}
                 />
                 {code && (
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-bold text-gray-400 pointer-events-none tabular-nums">
@@ -627,11 +670,10 @@ const CheckoutPromoCode = ({
                           <div
                             key={p._id}
                             onClick={() => handleSelectPromo(p)}
-                            className={`p-2.5 rounded-lg transition-all flex items-center justify-between gap-2.5 border cursor-pointer active:scale-[0.99] ${
-                              isCurrent
+                            className={`p-2.5 rounded-lg transition-all flex items-center justify-between gap-2.5 border cursor-pointer active:scale-[0.99] ${isCurrent
                                 ? 'bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500 shadow-xs'
                                 : 'bg-white border-emerald-300 hover:border-emerald-500 hover:bg-emerald-50/30 shadow-xs'
-                            }`}
+                              }`}
                           >
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5 mb-0.5">
@@ -679,15 +721,26 @@ const CheckoutPromoCode = ({
                         );
                       }
 
-                      // THIẾT KẾ LÀM MỜ CHO VOUCHER KHÔNG ĐỦ ĐIỀU KIỆN
+                      // THIẾT KẾ LÀM MỜ & VÔ HIỆU HÓA CHO VOUCHER HẾT LƯỢT / KHÔNG ĐỦ ĐIỀU KIỆN
                       return (
                         <div
                           key={p._id}
-                          className="p-2.5 rounded-lg border border-dashed border-gray-300 bg-gray-50/70 opacity-45 cursor-not-allowed select-none flex items-center justify-between gap-2.5 transition-all"
+                          aria-disabled="true"
+                          className={`p-2.5 rounded-lg border border-dashed cursor-not-allowed select-none flex items-center justify-between gap-2.5 transition-all ${p.isExhausted
+                              ? 'border-neutral-300 bg-neutral-100/90 opacity-55'
+                              : 'border-gray-300 bg-gray-50/70 opacity-50'
+                            }`}
                           title={p.reason}
                         >
                           <div className="min-w-0 flex-1">
-                            <p className="text-[11px] font-semibold text-gray-700 truncate">{p.name}</p>
+                            <div className="flex items-center gap-1.5 mb-0.5">
+                              {p.isExhausted && (
+                                <span className="px-1.5 py-0.2 rounded text-[9px] font-black tracking-wider uppercase bg-neutral-200 text-neutral-600 border border-neutral-300">
+                                  Đã hết lượt
+                                </span>
+                              )}
+                              <p className="text-[11px] font-semibold text-gray-700 truncate">{p.name}</p>
+                            </div>
                             <p className="text-[10px] text-gray-500">
                               {p.discountType === 'percentage'
                                 ? `Giảm ${p.discountValue}%`
@@ -697,8 +750,8 @@ const CheckoutPromoCode = ({
                                 : ''}
                               {p.minOrderValue > 0 ? ` · Đơn từ ${formatPrice(p.minOrderValue)}` : ''}
                             </p>
-                            <p className="text-[10px] font-semibold text-rose-600 mt-0.5">
-                              ⚠️ {p.reason}
+                            <p className={`text-[10px] font-semibold mt-0.5 ${p.isExhausted ? 'text-neutral-600' : 'text-rose-600'}`}>
+                              {p.isExhausted ? '🚫' : '⚠️'} {p.reason}
                             </p>
                           </div>
 
@@ -706,9 +759,13 @@ const CheckoutPromoCode = ({
                             <span className="text-[10px] font-mono text-gray-500 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded">
                               {p.code || 'TỰ ĐỘNG'}
                             </span>
-                            <span className="text-[9px] text-gray-400 font-semibold px-1.5 py-0.5 rounded border border-gray-200">
-                              Chưa đủ ĐK
-                            </span>
+                            <button
+                              type="button"
+                              disabled
+                              className="text-[9px] text-gray-400 font-bold uppercase px-2 py-1 rounded border border-gray-200 bg-gray-100 cursor-not-allowed"
+                            >
+                              {p.isExhausted ? 'Hết lượt' : 'Chưa đủ ĐK'}
+                            </button>
                           </div>
                         </div>
                       );

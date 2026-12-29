@@ -5,6 +5,7 @@ import {
   getTopProducts,
   getOrderStatusDistribution,
 } from '../../../services/statisticApi';
+import TimeframeFilterBar, { buildTimeframeParams } from '../../../components/admin/TimeframeFilterBar';
 
 // ============================================
 // ICONS
@@ -63,8 +64,10 @@ const statusColorMap = {
 };
 
 const StatisticsPage = () => {
+  const [timeFilter, setTimeFilter] = useState({ timeframe: 'all', startDate: '', endDate: '' });
   const [overview, setOverview] = useState(null);
   const [revenueChart, setRevenueChart] = useState([]);
+  const [chartTitle, setChartTitle] = useState('Biểu đồ doanh thu 12 tháng gần nhất (Toàn thời gian)');
   const [topProducts, setTopProducts] = useState([]);
   const [distribution, setDistribution] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -75,16 +78,20 @@ const StatisticsPage = () => {
       setLoading(true);
       setError('');
       try {
+        const tfParams = buildTimeframeParams(timeFilter);
         const [ovRes, chartRes, topRes, distRes] = await Promise.all([
-          getOverviewStats(),
-          getRevenueChart(),
-          getTopProducts(),
-          getOrderStatusDistribution(),
+          getOverviewStats(tfParams),
+          getRevenueChart(tfParams),
+          getTopProducts(tfParams),
+          getOrderStatusDistribution(tfParams),
         ]);
 
         setOverview(ovRes.data.data);
-        setRevenueChart(chartRes.data.data.chartData);
-        setTopProducts(topRes.data.data.topProducts);
+        setRevenueChart(chartRes.data.data.chartData || []);
+        if (chartRes.data.data.chartTitle) {
+          setChartTitle(chartRes.data.data.chartTitle);
+        }
+        setTopProducts(topRes.data.data.topProducts || []);
         setDistribution(distRes.data.data);
       } catch (err) {
         setError(err.response?.data?.message || 'Không thể tải số liệu thống kê');
@@ -94,7 +101,7 @@ const StatisticsPage = () => {
     };
 
     fetchStats();
-  }, []);
+  }, [timeFilter.timeframe, timeFilter.startDate, timeFilter.endDate]);
 
   // Tìm mức doanh thu cao nhất để vẽ biểu đồ tỉ lệ cột
   const maxRevenue = Math.max(...revenueChart.map((d) => d.revenue), 100000);
@@ -102,11 +109,20 @@ const StatisticsPage = () => {
   return (
     <div className="animate-fade-in space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-xl font-bold text-gray-900 tracking-tight">Thống kê & Báo cáo doanh thu</h1>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Phân tích tình hình kinh doanh, dòng tiền và hiệu quả bán hàng
-        </p>
+      <div className="flex flex-col gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Thống kê &amp; Báo cáo doanh thu</h1>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Phân tích tình hình kinh doanh, dòng tiền và hiệu quả bán hàng ({overview?.timeframeLabel || 'Tất cả thời gian'})
+          </p>
+        </div>
+
+        <TimeframeFilterBar
+          timeframe={timeFilter.timeframe}
+          startDate={timeFilter.startDate}
+          endDate={timeFilter.endDate}
+          onChange={setTimeFilter}
+        />
       </div>
 
       {error && (
@@ -189,8 +205,8 @@ const StatisticsPage = () => {
           <div className="bg-white border border-gray-200 rounded-[var(--radius-md)] p-6">
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h2 className="text-base font-bold text-gray-900">Biểu đồ doanh thu 7 ngày gần nhất</h2>
-                <p className="text-xs text-gray-500 mt-0.5">Thống kê số tiền bán ra mỗi ngày</p>
+                <h2 className="text-base font-bold text-gray-900">{chartTitle}</h2>
+                <p className="text-xs text-gray-500 mt-0.5">Thống kê số tiền bán ra sau khi trừ các đơn hoàn tiền</p>
               </div>
             </div>
 

@@ -207,6 +207,7 @@ const PromotionsPage = () => {
   };
 
   return (
+    <>
     <div className="animate-fade-in space-y-6">
       {/* HEADER QUẢN TRỊ */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -382,14 +383,14 @@ const PromotionsPage = () => {
           <table>
             <thead>
               <tr>
-                <th>Tên chương trình / Mã</th>
-                <th>Hình thức</th>
-                <th>Phạm vi</th>
-                <th>Mức giảm</th>
-                <th>Thời gian hiệu lực</th>
-                <th className="text-center">Đã dùng / Giới hạn</th>
-                <th className="text-center">Trạng thái</th>
-                <th className="text-right">Thao tác</th>
+                <th className="min-w-[230px]">Tên chương trình / Mã</th>
+                <th className="whitespace-nowrap">Hình thức</th>
+                <th className="whitespace-nowrap">Phạm vi</th>
+                <th className="whitespace-nowrap">Mức giảm</th>
+                <th className="whitespace-nowrap">Thời gian hiệu lực</th>
+                <th className="text-center whitespace-nowrap">Đã dùng / Giới hạn</th>
+                <th className="text-center whitespace-nowrap">Trạng thái</th>
+                <th className="text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody>
@@ -398,29 +399,32 @@ const PromotionsPage = () => {
                 const isVoucher = promo.type === 'voucher';
 
                 return (
-                  <tr key={promo._id}>
-                    <td>
+                  <tr
+                    key={promo._id}
+                    onClick={() => openEditModal(promo)}
+                    className="cursor-pointer hover:bg-gray-50/90 transition-colors"
+                    title="Nhấn vào dòng để xem / chỉnh sửa chương trình"
+                  >
+                    <td className="max-w-[290px]">
                       <div>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(promo)}
-                          className="font-semibold text-gray-900 text-left hover:text-primary-600 transition-colors cursor-pointer block line-clamp-1"
+                        <span
+                          className="font-semibold text-gray-900 hover:text-primary-600 transition-colors block truncate"
                           title={promo.name}
                         >
                           {promo.name}
-                        </button>
-                        <div className="flex items-center gap-1.5 mt-1">
+                        </span>
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           {promo.code ? (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200 tracking-wider">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200 tracking-wider whitespace-nowrap">
                               {promo.code}
                             </span>
                           ) : (
-                            <span className="text-[11px] text-blue-600/80 font-medium italic">
-                              Tự động áp dụng khi đủ điều kiện
+                            <span className="text-[11px] text-blue-600/90 font-medium whitespace-nowrap">
+                              Tự động áp dụng khi đủ ĐK
                             </span>
                           )}
                           {promo.description && (
-                            <span className="text-xs text-gray-400 line-clamp-1 truncate max-w-xs" title={promo.description}>
+                            <span className="text-xs text-gray-400 truncate max-w-[180px]" title={promo.description}>
                               · {promo.description}
                             </span>
                           )}
@@ -429,61 +433,61 @@ const PromotionsPage = () => {
                     </td>
 
                     {/* HÌNH THỨC KHUYẾN MÃI: ĐỔI MÀU DỄ PHÂN BIỆT */}
-                    <td>
+                    <td className="whitespace-nowrap">
                       {isVoucher ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
                           <TicketIcon />
                           <span>Voucher</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
                           <BoltIcon />
                           <span>Tự động</span>
                         </span>
                       )}
                     </td>
 
-                    <td>
+                    <td className="whitespace-nowrap">
                       {promo.scope === 'product' ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/60">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/60 whitespace-nowrap">
                           Theo sản phẩm
                         </span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-medium bg-slate-50 text-slate-700 border border-slate-200 whitespace-nowrap">
                           Toàn đơn hàng
                         </span>
                       )}
                     </td>
 
-                    <td>
-                      <span className="font-bold text-rose-600 text-sm tabular-nums">
+                    <td className="whitespace-nowrap">
+                      <span className="font-bold text-rose-600 text-sm tabular-nums block">
                         {promo.discountType === 'percentage'
                           ? `${promo.discountValue}%`
                           : formatCurrency(promo.discountValue)}
                       </span>
                       {promo.maxDiscount && (
-                        <span className="block text-[11px] text-gray-400">
+                        <span className="block text-[11px] text-gray-400 tabular-nums">
                           Tối đa: {formatCurrency(promo.maxDiscount)}
                         </span>
                       )}
                     </td>
 
-                    <td>
-                      <span className="text-xs text-gray-600 tabular-nums">
+                    <td className="whitespace-nowrap">
+                      <span className="text-xs text-gray-600 tabular-nums whitespace-nowrap">
                         {new Date(promo.startAt).toLocaleDateString('vi-VN')} &rarr; {new Date(promo.endAt).toLocaleDateString('vi-VN')}
                       </span>
                     </td>
 
-                    <td className="text-center">
-                      <div className="flex items-center justify-center gap-1 font-medium text-xs">
-                        <span className="font-bold text-gray-900 tabular-nums">{promo.usedCount || 0}</span>
+                    <td className="text-center whitespace-nowrap">
+                      <div className="flex items-center justify-center gap-1 font-medium text-xs tabular-nums">
+                        <span className="font-bold text-gray-900">{promo.usedCount || 0}</span>
                         <span className="text-gray-400">/ {promo.usageLimit !== null ? promo.usageLimit : '∞'}</span>
                       </div>
                     </td>
 
-                    <td className="text-center">
+                    <td className="text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${
                           cStatus === 'active'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                             : cStatus === 'scheduled'
@@ -507,7 +511,7 @@ const PromotionsPage = () => {
                       </span>
                     </td>
 
-                    <td>
+                    <td className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
                         {/* Nút Xem lịch sử sử dụng */}
                         <button
@@ -595,6 +599,7 @@ const PromotionsPage = () => {
       )}
 
       {/* Modal Form Tạo/Sửa */}
+    </div>
       <PromotionFormModal
         isOpen={formModalOpen}
         onClose={() => setFormModalOpen(false)}
@@ -611,7 +616,7 @@ const PromotionsPage = () => {
         onClose={() => setUsagesModalOpen(false)}
         selectedPromotionId={selectedForUsageId}
       />
-    </div>
+    </>
   );
 };
 

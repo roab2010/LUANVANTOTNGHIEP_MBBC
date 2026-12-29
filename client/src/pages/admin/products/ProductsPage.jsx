@@ -188,6 +188,7 @@ const ProductsPage = () => {
   };
 
   return (
+    <>
     <div className="animate-fade-in space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -510,6 +511,7 @@ const ProductsPage = () => {
       )}
 
       {/* Modal Xem chi tiết & Lịch sử kho */}
+    </div>
       {selectedDetailProduct && (
         <ProductDetailModal
           product={selectedDetailProduct}
@@ -546,7 +548,7 @@ const ProductsPage = () => {
           onSuccess={handleExportSuccess}
         />
       )}
-    </div>
+    </>
   );
 };
 

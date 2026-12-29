@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getAdminReturns, updateAdminReturnStatus } from '../../../services/returnApi';
 import ReturnDetailModal from './ReturnDetailModal';
+import TimeframeFilterBar, { buildTimeframeParams } from '../../../components/admin/TimeframeFilterBar';
 
 const SearchIcon = () => (
   <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -63,6 +64,7 @@ const ReturnsPage = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [typeFilter, setTypeFilter] = useState('');
+  const [timeFilter, setTimeFilter] = useState({ timeframe: 'all', startDate: '', endDate: '' });
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
 
   const [selectedReturn, setSelectedReturn] = useState(null);
@@ -73,7 +75,11 @@ const ReturnsPage = () => {
     setLoading(true);
     setError('');
     try {
-      const params = { page: pagination.page, limit: pagination.limit };
+      const params = {
+        page: pagination.page,
+        limit: pagination.limit,
+        ...buildTimeframeParams(timeFilter),
+      };
       if (search.trim()) params.search = search.trim();
       if (statusFilter) params.status = statusFilter;
       if (typeFilter) params.requestType = typeFilter;
@@ -88,7 +94,16 @@ const ReturnsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [pagination.page, pagination.limit, search, statusFilter, typeFilter]);
+  }, [
+    pagination.page,
+    pagination.limit,
+    search,
+    statusFilter,
+    typeFilter,
+    timeFilter.timeframe,
+    timeFilter.startDate,
+    timeFilter.endDate,
+  ]);
 
   useEffect(() => {
     fetchReturns();
@@ -161,67 +176,80 @@ const ReturnsPage = () => {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col sm:flex-row gap-3 mb-5">
-        <div className="relative flex-1 max-w-sm">
-          <div className="absolute left-3 top-1/2 -translate-y-1/2">
-            <SearchIcon />
+      <div className="space-y-3 mb-5">
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <div className="absolute left-3 top-1/2 -translate-y-1/2">
+              <SearchIcon />
+            </div>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPagination((prev) => ({ ...prev, page: 1 }));
+              }}
+              placeholder="Tìm theo mã phiếu, tên khách, SĐT..."
+              className="w-full h-10 pl-9 pr-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500"
+            />
           </div>
-          <input
-            type="text"
-            value={search}
+
+          <select
+            value={statusFilter}
             onChange={(e) => {
-              setSearch(e.target.value);
+              setStatusFilter(e.target.value);
               setPagination((prev) => ({ ...prev, page: 1 }));
             }}
-            placeholder="Tìm theo mã phiếu, tên khách, SĐT..."
-            className="w-full h-10 pl-9 pr-3.5 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-primary-500"
-          />
+            className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="PENDING">Chờ duyệt</option>
+            <option value="APPROVED">Đã duyệt (Đồng ý)</option>
+            <option value="PROCESSING">Đang kiểm tra kho</option>
+            <option value="COMPLETED">Đã hoàn tất</option>
+            <option value="REJECTED">Đã từ chối</option>
+            <option value="CANCELLED">Khách đã hủy</option>
+          </select>
+
+          <select
+            value={typeFilter}
+            onChange={(e) => {
+              setTypeFilter(e.target.value);
+              setPagination((prev) => ({ ...prev, page: 1 }));
+            }}
+            className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500"
+          >
+            <option value="">Tất cả hình thức</option>
+            <option value="RETURN">Trả hàng &amp; Hoàn tiền</option>
+            <option value="EXCHANGE">Đổi hàng (phiếu cũ)</option>
+          </select>
+
+          {(search || statusFilter || typeFilter || timeFilter.timeframe !== 'all' || timeFilter.startDate || timeFilter.endDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setStatusFilter('');
+                setTypeFilter('');
+                setTimeFilter({ timeframe: 'all', startDate: '', endDate: '' });
+                setPagination((prev) => ({ ...prev, page: 1 }));
+              }}
+              className="h-10 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium rounded-lg transition-colors"
+            >
+              Xóa lọc
+            </button>
+          )}
         </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
+        <TimeframeFilterBar
+          timeframe={timeFilter.timeframe}
+          startDate={timeFilter.startDate}
+          endDate={timeFilter.endDate}
+          onChange={(nextTf) => {
+            setTimeFilter(nextTf);
             setPagination((prev) => ({ ...prev, page: 1 }));
           }}
-          className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500"
-        >
-          <option value="">Tất cả trạng thái</option>
-          <option value="PENDING">Chờ duyệt</option>
-          <option value="APPROVED">Đã duyệt (Đồng ý)</option>
-          <option value="PROCESSING">Đang kiểm tra kho</option>
-          <option value="COMPLETED">Đã hoàn tất</option>
-          <option value="REJECTED">Đã từ chối</option>
-          <option value="CANCELLED">Khách đã hủy</option>
-        </select>
-
-        <select
-          value={typeFilter}
-          onChange={(e) => {
-            setTypeFilter(e.target.value);
-            setPagination((prev) => ({ ...prev, page: 1 }));
-          }}
-          className="h-10 px-3 bg-white border border-gray-300 rounded-lg text-sm text-gray-700 focus:outline-none focus:border-primary-500"
-        >
-          <option value="">Tất cả hình thức</option>
-          <option value="RETURN">Trả hàng &amp; Hoàn tiền</option>
-          <option value="EXCHANGE">Đổi hàng (phiếu cũ)</option>
-        </select>
-
-        {(search || statusFilter || typeFilter) && (
-          <button
-            type="button"
-            onClick={() => {
-              setSearch('');
-              setStatusFilter('');
-              setTypeFilter('');
-              setPagination((prev) => ({ ...prev, page: 1 }));
-            }}
-            className="h-10 px-3 bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-medium rounded-lg transition-colors"
-          >
-            Xóa lọc
-          </button>
-        )}
+        />
       </div>
 
       {/* Thông báo thành công / lỗi */}

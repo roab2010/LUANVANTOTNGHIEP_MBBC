@@ -44,11 +44,19 @@ const getPublicPromotions = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    // Lấy danh sách ID các voucher mà user đã lưu (nếu đã đăng nhập)
+    // Lấy danh sách ID các voucher mà user đã lưu và số lượt đã dùng (nếu đã đăng nhập)
     let savedPromoIds = new Set();
+    const userUsageMap = new Map();
     if (userId) {
-      const userSaved = await UserSavedPromotion.find({ userId }).select('promotionId').lean();
+      const [userSaved, userUsages] = await Promise.all([
+        UserSavedPromotion.find({ userId }).select('promotionId').lean(),
+        PromotionUsage.find({ userId, status: 'Used' }).select('promotionId').lean(),
+      ]);
       savedPromoIds = new Set(userSaved.map((s) => s.promotionId.toString()));
+      userUsages.forEach((u) => {
+        const pid = u.promotionId.toString();
+        userUsageMap.set(pid, (userUsageMap.get(pid) || 0) + 1);
+      });
     }
 
     const now = new Date();
@@ -57,12 +65,19 @@ const getPublicPromotions = async (req, res) => {
         const computedStatus = getComputedStatus(p, now);
         const isSaved = savedPromoIds.has(p._id.toString());
         const remainingUses = p.usageLimit !== null ? Math.max(0, p.usageLimit - (p.usedCount || 0)) : null;
+        const userUsedCount = userUsageMap.get(p._id.toString()) || 0;
+        const isUserLimitReached = Boolean(userId && p.perUserLimit && userUsedCount >= p.perUserLimit);
+        const isUsageLimitReached = p.usageLimit !== null && p.usageLimit !== undefined && (p.usedCount || 0) >= p.usageLimit;
 
         return {
           ...p,
           computedStatus,
           isSaved,
           remainingUses,
+          userUsedCount,
+          isUserLimitReached,
+          isUsageLimitReached,
+          isLimitExhausted: isUserLimitReached || isUsageLimitReached,
         };
       })
       // Ẩn các ưu đãi đã hết hạn / tạm dừng khỏi Trung tâm ưu đãi công khai
@@ -192,15 +207,15 @@ const validatePromotion = async (req, res) => {
         finalTotal,
         appliedPromotion: evaluation.appliedPromotion
           ? {
-              _id: evaluation.appliedPromotion._id,
-              name: evaluation.appliedPromotion.name,
-              code: evaluation.appliedPromotion.code,
-              type: evaluation.appliedPromotion.type,
-              scope: evaluation.appliedPromotion.scope,
-              discountType: evaluation.appliedPromotion.discountType,
-              discountValue: evaluation.appliedPromotion.discountValue,
-              maxDiscount: evaluation.appliedPromotion.maxDiscount,
-            }
+            _id: evaluation.appliedPromotion._id,
+            name: evaluation.appliedPromotion.name,
+            code: evaluation.appliedPromotion.code,
+            type: evaluation.appliedPromotion.type,
+            scope: evaluation.appliedPromotion.scope,
+            discountType: evaluation.appliedPromotion.discountType,
+            discountValue: evaluation.appliedPromotion.discountValue,
+            maxDiscount: evaluation.appliedPromotion.maxDiscount,
+          }
           : null,
         voucherResult: evaluation.voucherResult,
         specificResult: evaluation.specificResult || null,
@@ -268,11 +283,17 @@ const getMySavedPromotions = async (req, res) => {
       const isExpiringSoon =
         computedStatus === 'active' && timeRemainingMs > 0 && timeRemainingMs <= SOON_THRESHOLD_MS;
 
+      const isUserLimitReached = Boolean(promo.perUserLimit && userUsedCount >= promo.perUserLimit);
+      const isUsageLimitReached = promo.usageLimit !== null && promo.usageLimit !== undefined && (promo.usedCount || 0) >= promo.usageLimit;
+
       const promoData = {
         ...promo,
         savedAt: record.savedAt,
         computedStatus,
         userUsedCount,
+        isUserLimitReached,
+        isUsageLimitReached,
+        isLimitExhausted: isUserLimitReached || isUsageLimitReached,
         isExpiringSoon,
         timeRemainingMs,
         remainingUses: promo.usageLimit !== null ? Math.max(0, promo.usageLimit - promo.usedCount) : null,
@@ -642,16 +663,24 @@ const getAdminPromotionById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy khuyến mãi' });
     }
 
-    // Lấy thống kê sử dụng của chương trình này
-    const [usageStats] = await PromotionUsage.aggregate([
-      { $match: { promotionId: new mongoose.Types.ObjectId(id), status: 'Used' } },
-      {
-        $group: {
-          _id: null,
-          totalUsed: { $sum: 1 },
-          totalDiscount: { $sum: '$discountAmount' },
+    // Lấy thống kê sử dụng và danh sách đơn hàng đã áp dụng chương trình này
+    const [[usageStats], recentUsages] = await Promise.all([
+      PromotionUsage.aggregate([
+        { $match: { promotionId: new mongoose.Types.ObjectId(id), status: 'Used' } },
+        {
+          $group: {
+            _id: null,
+            totalUsed: { $sum: 1 },
+            totalDiscount: { $sum: '$discountAmount' },
+          },
         },
-      },
+      ]),
+      PromotionUsage.find({ promotionId: id })
+        .populate('orderId', 'orderCode totalAmount subtotal discountAmount shippingFee status paymentMethod paymentStatus createdAt customer')
+        .populate('userId', 'fullName email phone')
+        .sort({ usedAt: -1, createdAt: -1 })
+        .limit(20)
+        .lean(),
     ]);
 
     const now = new Date();
@@ -664,6 +693,7 @@ const getAdminPromotionById = async (req, res) => {
           totalDiscountGiven: usageStats?.totalDiscount || 0,
           actualUsedCount: usageStats?.totalUsed || 0,
         },
+        recentUsages,
       },
     });
   } catch (error) {
@@ -1064,9 +1094,9 @@ const getPromotionUsages = async (req, res) => {
     // Tìm kiếm qua populate
     const usages = await PromotionUsage.find(filter)
       .populate('promotionId', 'name code type discountType discountValue')
-      .populate('orderId', 'orderCode totalAmount shippingFee createdAt')
+      .populate('orderId', 'orderCode totalAmount subtotal discountAmount shippingFee status paymentMethod paymentStatus createdAt customer')
       .populate('userId', 'fullName email phone')
-      .sort({ createdAt: -1 })
+      .sort({ usedAt: -1, createdAt: -1 })
       .skip(skip)
       .limit(limitNum)
       .lean();

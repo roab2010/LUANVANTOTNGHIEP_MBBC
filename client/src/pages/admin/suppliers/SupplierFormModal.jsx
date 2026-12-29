@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { createSupplier, updateSupplier } from '../../../services/supplierApi';
 
 // ============================================
@@ -130,15 +131,15 @@ const SupplierFormModal = ({ supplier, onClose, onSuccess }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       {/* Overlay */}
-      <div className="absolute inset-0 bg-black/30 animate-fade-in" onClick={() => !loading && onClose()} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
 
       {/* Modal Card */}
-      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-lg animate-scale-in">
+      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden z-10 animate-scale-in">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0 bg-white">
           <h2 className="text-lg font-semibold text-gray-900">
             {isEditing ? 'Chỉnh sửa nhà cung cấp' : 'Thêm nhà cung cấp mới'}
           </h2>
@@ -152,6 +153,7 @@ const SupplierFormModal = ({ supplier, onClose, onSuccess }) => {
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto">
         {/* Error */}
         {error && (
           <div className="mx-6 mt-4 p-3.5 bg-danger-50 border border-red-200 rounded-lg animate-slide-down" role="alert">
@@ -290,8 +292,10 @@ const SupplierFormModal = ({ supplier, onClose, onSuccess }) => {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

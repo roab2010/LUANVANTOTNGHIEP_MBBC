@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { updateOrderStatus } from '../../../services/orderApi';
+import { createPortal } from 'react-dom';
+import { updateOrderStatus, updateOrderAdminNote } from '../../../services/orderApi';
 import { getVariantColorHex } from '../../../components/VariantSelect';
 import { getPaymentStatusMeta } from '../../../utils/bankHelper';
 import OrderRefundSection from './OrderRefundSection';
@@ -62,17 +63,29 @@ const ADMIN_CANCEL_PRESETS = [
   'Thông tin người nhận / địa chỉ giao hàng không hợp lệ',
 ];
 
-const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
+const ADMIN_NOTE_PRESETS = [
+  'Đã gọi xác nhận đơn với khách',
+  'Khách hẹn giao giờ hành chính',
+  'Ưu tiên đóng gói & gửi hàng sớm',
+  'Kiểm tra kỹ size/màu trước khi xuất kho',
+];
+
+const OrderDetailModal = ({ order, onClose, onStatusUpdated, zIndexClass = 'z-[70]' }) => {
   const [orderData, setOrderData] = useState(order);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showCancelPrompt, setShowCancelPrompt] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [adminNoteInput, setAdminNoteInput] = useState(order?.adminNote || '');
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteMessage, setNoteMessage] = useState('');
 
   useEffect(() => {
     setOrderData(order);
     setShowCancelPrompt(false);
     setCancelReason('');
+    setAdminNoteInput(order?.adminNote || '');
+    setNoteMessage('');
     setError('');
   }, [order]);
 
@@ -129,18 +142,44 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
     }
   };
 
+  const handleSaveAdminNote = async () => {
+    const trimmed = adminNoteInput.trim();
+    if (trimmed.length > 1000) {
+      setError('Ghi chú nội bộ tối đa 1000 ký tự');
+      return;
+    }
+
+    setSavingNote(true);
+    setNoteMessage('');
+    setError('');
+    try {
+      const res = await updateOrderAdminNote(orderData._id, { adminNote: trimmed });
+      if (res.data?.success && res.data.data?.order) {
+        applyOrderUpdate(res.data.data.order);
+        setAdminNoteInput(res.data.data.order.adminNote || '');
+        setNoteMessage('✓ Đã lưu ghi chú nội bộ');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Không thể lưu ghi chú nội bộ');
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  const isNoteChanged = adminNoteInput.trim() !== (orderData.adminNote || '').trim();
+
   const itemsSubtotal =
     orderData.subtotal ||
     orderData.items?.reduce((s, it) => s + (it.total || it.price * it.quantity), 0) ||
     0;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-sm animate-fade-in" onClick={() => !loading && onClose()} />
+  return createPortal(
+    <div className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-3 sm:p-5`}>
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-sm animate-fade-in" onClick={() => !loading && onClose()} />
 
-      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-3xl max-h-[90vh] overflow-y-auto animate-scale-in">
+      <div className="relative bg-white rounded-[var(--radius-md)] shadow-[var(--shadow-modal)] w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden z-10 animate-scale-in">
         {/* Header */}
-        <div className="sticky top-0 bg-white z-10 flex items-center justify-between px-6 py-4 border-b border-gray-100">
+        <div className="bg-white shrink-0 flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-lg font-bold text-gray-900 tracking-tight">{orderData.orderCode}</h2>
             {getStatusBadge(currentStatus)}
@@ -159,6 +198,7 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto">
         {error && (
           <div className="mx-6 mt-4 p-3 bg-danger-50 border border-red-200 rounded-lg text-sm text-danger-700">
             {error}
@@ -210,12 +250,81 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
           {/* Khu vực xử lý hoàn tiền cho đơn đã hủy có thanh toán trước */}
           <OrderRefundSection order={orderData} onOrderUpdated={applyOrderUpdate} />
 
-          {/* Ghi chú */}
+          {/* Ghi chú của khách hàng (Công khai giữa khách & shop) */}
           {orderData.notes && (
-            <div className="p-3 bg-blue-50/50 border border-blue-100 rounded-lg text-sm text-blue-900">
-              <span className="font-semibold">Ghi chú:</span> {orderData.notes}
+            <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg text-sm text-blue-900">
+              <span className="font-semibold">Ghi chú của khách hàng:</span> {orderData.notes}
             </div>
           )}
+
+          {/* Ghi chú xử lý nội bộ (Chỉ Admin xem, ẩn khỏi khách hàng) */}
+          <div className="p-4 bg-amber-50/50 border border-amber-200/90 rounded-xl space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                  Ghi chú xử lý nội bộ
+                </span>
+                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-amber-100 text-amber-800 border border-amber-300">
+                  Chỉ Admin xem
+                </span>
+              </div>
+              {orderData.adminNoteUpdatedAt && (
+                <span className="text-[11px] text-amber-800/80">
+                  Cập nhật lúc {formatDate(orderData.adminNoteUpdatedAt)}
+                  {orderData.adminNoteUpdatedBy ? ` bởi ${orderData.adminNoteUpdatedBy}` : ''}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {ADMIN_NOTE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={savingNote}
+                  onClick={() => {
+                    setAdminNoteInput(preset);
+                    setNoteMessage('');
+                  }}
+                  className="px-2 py-0.5 text-[11px] bg-white hover:bg-amber-100/70 text-amber-900 border border-amber-200 rounded-md transition-colors cursor-pointer"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+
+            <textarea
+              rows={2}
+              maxLength={1000}
+              disabled={savingNote}
+              value={adminNoteInput}
+              onChange={(e) => {
+                setAdminNoteInput(e.target.value);
+                setNoteMessage('');
+              }}
+              placeholder="Ví dụ: Đã gọi xác nhận với khách, khách hẹn nhận sau 17h..."
+              className="w-full px-3 py-2 text-xs bg-white border border-amber-200 rounded-lg text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-amber-500 resize-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] text-gray-500 tabular-nums">
+                  {adminNoteInput.length}/1000 ký tự
+                </span>
+                {noteMessage && (
+                  <span className="text-xs font-semibold text-emerald-700">{noteMessage}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={savingNote || !isNoteChanged}
+                onClick={handleSaveAdminNote}
+                className="h-8 px-3.5 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {savingNote ? 'Đang lưu...' : 'Lưu ghi chú nội bộ'}
+              </button>
+            </div>
+          </div>
 
           {/* Danh sách sản phẩm */}
           <div>
@@ -490,9 +599,10 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
             </div>
           </div>
         </div>
+        </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end px-6 py-4 border-t border-gray-100">
+        <div className="flex items-center justify-end px-6 py-4 border-t border-gray-100 shrink-0 bg-white">
           <button
             type="button"
             onClick={onClose}
@@ -502,7 +612,8 @@ const OrderDetailModal = ({ order, onClose, onStatusUpdated }) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

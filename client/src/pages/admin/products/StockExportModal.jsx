@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { exportStock } from '../../../services/warehouseApi';
 import VariantSelect, { getVariantColorHex } from '../../../components/VariantSelect';
 
@@ -114,18 +115,18 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5">
       {/* Overlay */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-xs animate-fade-in"
+        className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in"
         onClick={() => !loading && onClose()}
       />
 
       {/* Modal Card */}
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md animate-scale-in border border-gray-100 overflow-hidden">
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col animate-scale-in border border-gray-100 overflow-hidden z-10">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center">
               <ExportIcon />
@@ -145,6 +146,7 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto">
         {/* Error */}
         {error && (
           <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg animate-slide-down" role="alert">
@@ -334,8 +336,10 @@ const StockExportModal = ({ item, onClose, onSuccess }) => {
             </button>
           </div>
         </form>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

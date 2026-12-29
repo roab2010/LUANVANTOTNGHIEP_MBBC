@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { getPublicCategories } from '../../../services/categoryApi';
 import { getProducts } from '../../../services/productApi';
 import { createAdminPromotion, updateAdminPromotion } from '../../../services/promotionApi';
 import { normalizePromoCode } from '../../../utils/promoCodeHelper';
+import PromotionUsagesList from './PromotionUsagesList';
 
 const CloseIcon = () => (
   <svg className="w-5 h-5 text-neutral-600" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
@@ -64,6 +66,17 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
   const [productsList, setProductsList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('info');
+  const [usageStatusFilter, setUsageStatusFilter] = useState('');
+  const [usageCount, setUsageCount] = useState(promotion?.usedCount || 0);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab('info');
+      setUsageStatusFilter('');
+      setUsageCount(promotion?.usedCount || 0);
+    }
+  }, [isOpen, promotion?._id, promotion?.usedCount]);
 
   // Tải danh mục và sản phẩm để chọn phạm vi khi scope === 'product'
   useEffect(() => {
@@ -365,34 +378,101 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/40 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5">
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
 
-      <div className="relative bg-white text-gray-900 max-w-2xl w-full z-10 shadow-2xl rounded-xl max-h-[92vh] overflow-y-auto border border-gray-100 animate-scale-in">
+      <div
+        className={`relative bg-white text-gray-900 ${
+          isEdit && activeTab === 'usages' ? 'max-w-4xl' : 'max-w-2xl'
+        } w-full z-10 shadow-2xl rounded-xl max-h-[90vh] flex flex-col overflow-hidden border border-gray-100 animate-scale-in transition-all`}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70">
-          <div>
-            <h2 className="text-base font-bold text-gray-900">
-              {isEdit ? 'Chỉnh sửa chương trình khuyến mãi' : 'Tạo mới chương trình khuyến mãi'}
-            </h2>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {isRestricted
-                ? 'Chương trình đã kích hoạt hoặc có lượt dùng: Mức giảm và điều kiện được khóa, bạn vẫn có thể đổi tên, mô tả, gia hạn ngày kết thúc hoặc tăng lượt dùng.'
-                : 'Thiết lập đầy đủ các thông tin, điều kiện và phạm vi áp dụng cho chương trình.'}
-            </p>
+        <div className="px-6 pt-4 pb-0 border-b border-gray-100 bg-gray-50/70 shrink-0">
+          <div className="flex items-start justify-between gap-3 pb-3">
+            <div>
+              <h2 className="text-base font-bold text-gray-900">
+                {isEdit ? 'Chi tiết & Chỉnh sửa chương trình khuyến mãi' : 'Tạo mới chương trình khuyến mãi'}
+              </h2>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {isRestricted
+                  ? 'Chương trình đã kích hoạt hoặc có lượt dùng: Mức giảm và điều kiện được khóa, bạn vẫn có thể đổi tên, mô tả, gia hạn ngày kết thúc hoặc tăng lượt dùng.'
+                  : 'Thiết lập đầy đủ các thông tin, điều kiện và phạm vi áp dụng cho chương trình.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
+            >
+              <CloseIcon />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors disabled:opacity-50"
-          >
-            <CloseIcon />
-          </button>
+
+          {isEdit && (
+            <div className="flex items-center gap-6 -mb-px">
+              <button
+                type="button"
+                onClick={() => setActiveTab('info')}
+                className={`pb-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors ${
+                  activeTab === 'info'
+                    ? 'border-primary-600 text-primary-700'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                Thông tin &amp; Điều kiện
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('usages')}
+                className={`pb-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors flex items-center gap-1.5 ${
+                  activeTab === 'usages'
+                    ? 'border-primary-600 text-primary-700'
+                    : 'border-transparent text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <span>Đơn hàng đã áp dụng</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                    activeTab === 'usages' ? 'bg-primary-100 text-primary-700' : 'bg-gray-200 text-gray-600'
+                  }`}
+                >
+                  {usageCount}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="p-6">
+        <div className="flex-1 overflow-y-auto p-6">
+          {isEdit && activeTab === 'usages' ? (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-gray-500">
+                  Nhấn vào bất kỳ dòng đơn hàng nào để mở chi tiết đơn đó và kiểm tra trạng thái xử lý / thanh toán.
+                </p>
+                <select
+                  value={usageStatusFilter}
+                  onChange={(e) => setUsageStatusFilter(e.target.value)}
+                  className="h-9 px-3 bg-white border border-gray-300 rounded-lg text-xs font-medium text-gray-700 focus:outline-none focus:border-primary-500"
+                >
+                  <option value="">Tất cả trạng thái lượt dùng</option>
+                  <option value="Used">Đã sử dụng (Used)</option>
+                  <option value="Restored">Đã hoàn lại (Restored)</option>
+                </select>
+              </div>
+              <PromotionUsagesList
+                promotionId={promotion?._id}
+                statusFilter={usageStatusFilter}
+                showPromotionCol={false}
+                limit={8}
+                onOrderUpdated={onSuccess}
+                onCountLoaded={setUsageCount}
+              />
+            </div>
+          ) : (
+          <>
           {error && (
             <div className="mb-4 p-3.5 bg-danger-50 border border-red-200 text-danger-700 text-sm font-medium rounded-lg">
               {error}
@@ -767,26 +847,32 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
               </select>
             </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 pt-1">
-              <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <label className="flex items-start gap-2 cursor-pointer text-xs text-gray-700">
                 <input
                   type="checkbox"
                   checked={formData.isPublic}
                   onChange={(e) => setFormData({ ...formData, isPublic: e.target.checked })}
-                  className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500"
+                  className="w-4 h-4 mt-0.5 rounded text-primary-600 focus:ring-primary-500 shrink-0"
                 />
-                <span>Hiển thị công khai tại Trung tâm ưu đãi</span>
+                <span>
+                  <span className="font-medium block">Hiển thị công khai tại Trung tâm ưu đãi</span>
+                  <span className="text-[11px] text-gray-400">Tắt nếu chỉ muốn gửi mã riêng tư (nhập tay lúc thanh toán)</span>
+                </span>
               </label>
 
               {formData.type === 'voucher' && (
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-medium text-gray-700">
+                <label className="flex items-start gap-2 cursor-pointer text-xs text-gray-700">
                   <input
                     type="checkbox"
                     checked={formData.allowSaving}
                     onChange={(e) => setFormData({ ...formData, allowSaving: e.target.checked })}
-                    className="w-4 h-4 rounded text-primary-600 focus:ring-primary-500"
+                    className="w-4 h-4 mt-0.5 rounded text-primary-600 focus:ring-primary-500 shrink-0"
                   />
-                  <span>Cho phép khách hàng lưu vào Kho ưu đãi</span>
+                  <span>
+                    <span className="font-medium block">Cho phép khách hàng lưu vào Kho ưu đãi</span>
+                    <span className="text-[11px] text-gray-400">Khách xé vé xong sẽ được cất vào ví cá nhân; tắt nếu chỉ cho xem &amp; copy dùng ngay</span>
+                  </span>
                 </label>
               )}
             </div>
@@ -818,9 +904,12 @@ const PromotionFormModal = ({ isOpen, onClose, promotion = null, onSuccess }) =>
             </button>
           </div>
         </form>
+        </>
+        )}
       </div>
     </div>
-  </div>
+  </div>,
+  document.body
 );
 };
 

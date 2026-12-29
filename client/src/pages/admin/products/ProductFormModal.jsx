@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { createProduct, updateProduct, getProducts } from '../../../services/productApi';
 import { getCategories } from '../../../services/categoryApi';
 import { getSuppliers } from '../../../services/supplierApi';
@@ -936,15 +937,15 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
 
   const hasVariantsConfigured = selectedColors.length > 0 && selectedSizes.length > 0;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5">
       {/* Overlay */}
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
+      <div className="fixed inset-0 bg-black/45 backdrop-blur-xs animate-fade-in" onClick={() => !loading && onClose()} />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto animate-scale-in border border-gray-100">
+      <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden z-10 animate-scale-in border border-gray-100">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/70 shrink-0">
           <h2 className="text-base font-bold text-gray-900">
             {isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm mới'}
           </h2>
@@ -958,6 +959,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
           </button>
         </div>
 
+        <div className="flex-1 overflow-y-auto">
         {/* Global Error */}
         {error && (
           <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 rounded-lg animate-slide-down" role="alert">
@@ -1773,6 +1775,7 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
             </button>
           </div>
         </form>
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -2088,7 +2091,8 @@ const ProductFormModal = ({ product, onClose, onSuccess }) => {
         </div>
       )}
 
-    </div>
+    </div>,
+    document.body
   );
 };
 

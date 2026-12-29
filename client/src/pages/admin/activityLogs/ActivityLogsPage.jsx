@@ -362,7 +362,12 @@ const ActivityLogsPage = () => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {logs.map((log, idx) => (
-                  <tr key={log._id} className="hover:bg-gray-50/60 transition-colors">
+                  <tr
+                    key={log._id}
+                    onClick={() => setSelectedLog(log)}
+                    className="hover:bg-gray-50/90 transition-colors cursor-pointer"
+                    title="Nhấn vào dòng để xem chi tiết nhật ký"
+                  >
                     <td className="py-3 px-3.5 text-gray-400 font-mono text-[11px]">
                       {(pagination.page - 1) * pagination.limit + idx + 1}
                     </td>
@@ -408,7 +413,7 @@ const ActivityLogsPage = () => {
                         {log.status === 'SUCCESS' ? 'Thành công' : 'Thất bại'}
                       </span>
                     </td>
-                    <td className="py-3 px-3.5 text-right whitespace-nowrap">
+                    <td className="py-3 px-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button
                         onClick={() => setSelectedLog(log)}
                         className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all cursor-pointer"

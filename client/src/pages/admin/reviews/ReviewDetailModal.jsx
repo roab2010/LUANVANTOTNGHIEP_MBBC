@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import StarRatingDisplay from '../../../components/common/StarRatingDisplay';
 import { moderateReview, replyReview } from '../../../services/reviewApi';
 import { getVariantColorHex } from '../../../components/VariantSelect';
@@ -110,16 +111,16 @@ const ReviewDetailModal = ({
     }
   };
 
-  return (
+  return createPortal(
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 font-['Montserrat',sans-serif]">
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5 font-['Montserrat',sans-serif]">
         {/* Backdrop */}
-        <div className="absolute inset-0 bg-black/60 backdrop-blur-xs animate-fade-in" onClick={onClose} />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs animate-fade-in" onClick={onClose} />
 
         {/* Modal Dialog */}
-        <div className="relative bg-white w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-neutral-200 z-10 animate-scale-in rounded-lg overflow-hidden">
+        <div className="relative bg-white w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl border border-neutral-200 z-10 animate-scale-in rounded-lg overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 bg-neutral-900 text-white">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-200 bg-neutral-900 text-white shrink-0">
             <div className="flex items-center gap-3">
               <span className="text-sm font-black uppercase tracking-widest">
                 CHI TIẾT & KIỂM DUYỆT ĐÁNH GIÁ
@@ -480,7 +481,7 @@ const ReviewDetailModal = ({
 
       {/* MODAL NHẬP LÝ DO TỪ CHỐI HOẶC ẨN */}
       {reasonModalAction && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setReasonModalAction(null)}
@@ -529,7 +530,7 @@ const ReviewDetailModal = ({
       {/* LIGHTBOX PHÓNG TO ẢNH THỰC TẾ */}
       {lightboxImg && (
         <div
-          className="fixed inset-0 z-70 bg-black/90 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[90] bg-black/90 flex items-center justify-center p-4"
           onClick={() => setLightboxImg(null)}
         >
           <div className="relative max-w-3xl max-h-[90vh] overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -548,7 +549,8 @@ const ReviewDetailModal = ({
           </div>
         </div>
       )}
-    </>
+    </>,
+    document.body
   );
 };
 

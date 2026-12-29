@@ -91,7 +91,7 @@ const TearOffCoupon = ({
     const codeToCopy = promotion.code || 'KHUYENMAI';
     try {
       if (navigator.clipboard) {
-        navigator.clipboard.writeText(codeToCopy).catch(() => {});
+        navigator.clipboard.writeText(codeToCopy).catch(() => { });
       }
     } catch (e) {
       console.error(e);
@@ -106,29 +106,34 @@ const TearOffCoupon = ({
     }, 2800);
   };
 
-  const isUsable = promotion.computedStatus === 'active' && !isExpired;
+  const isExhausted = Boolean(
+    promotion.isUserLimitReached ||
+    promotion.isUsageLimitReached ||
+    (promotion.remainingUses !== null && promotion.remainingUses !== undefined && promotion.remainingUses <= 0)
+  );
+  const isUsable = promotion.computedStatus === 'active' && !isExpired && !isExhausted;
 
   // CSS custom properties cho voucher (Đỏ/Hồng) vs Tự động (Xanh dương)
   const themeVars = isVoucher
     ? {
-        '--u298-glow': 'rgba(244, 63, 94, 0.12)',
-        '--u298-shadow': 'rgba(225, 29, 72, 0.22)',
-        '--u298-grad-main': 'linear-gradient(135deg, #FB7185, #E11D48)',
-        '--u298-grad-stub': 'linear-gradient(135deg, #F43F5E, #BE123C)',
-        '--u298-accent': '#E11D48',
-      }
+      '--u298-glow': 'rgba(244, 63, 94, 0.12)',
+      '--u298-shadow': 'rgba(225, 29, 72, 0.22)',
+      '--u298-grad-main': 'linear-gradient(135deg, #FB7185, #E11D48)',
+      '--u298-grad-stub': 'linear-gradient(135deg, #F43F5E, #BE123C)',
+      '--u298-accent': '#E11D48',
+    }
     : {
-        '--u298-glow': 'rgba(59, 130, 246, 0.12)',
-        '--u298-shadow': 'rgba(37, 99, 235, 0.22)',
-        '--u298-grad-main': 'linear-gradient(135deg, #60A5FA, #2563EB)',
-        '--u298-grad-stub': 'linear-gradient(135deg, #3B82F6, #1D4ED8)',
-        '--u298-accent': '#2563EB',
-      };
+      '--u298-glow': 'rgba(59, 130, 246, 0.12)',
+      '--u298-shadow': 'rgba(37, 99, 235, 0.22)',
+      '--u298-grad-main': 'linear-gradient(135deg, #60A5FA, #2563EB)',
+      '--u298-grad-stub': 'linear-gradient(135deg, #3B82F6, #1D4ED8)',
+      '--u298-accent': '#2563EB',
+    };
 
   const isPercentage = promotion.discountType === 'percentage';
 
   return (
-    <div className={`u298 ${isGot ? 'is-got' : ''}`} style={themeVars}>
+    <div className={`u298 ${isGot ? 'is-got' : ''}`} style={{ ...themeVars, ...(isExhausted ? { opacity: 0.68 } : {}) }}>
       <style>{`
         .u298 {
           position: relative;
@@ -474,9 +479,13 @@ const TearOffCoupon = ({
         <b>
           {isExpired
             ? 'ĐÃ HẾT HẠN'
-            : promotion.computedStatus === 'scheduled'
-            ? 'SẮP DIỄN RA'
-            : timeLeftStr}
+            : promotion.isUserLimitReached
+              ? 'BẠN ĐÃ HẾT LƯỢT'
+              : isExhausted
+                ? 'ĐÃ HẾT LƯỢT'
+                : promotion.computedStatus === 'scheduled'
+                  ? 'SẮP DIỄN RA'
+                  : timeLeftStr}
         </b>
       </div>
 
@@ -613,7 +622,11 @@ const TearOffCoupon = ({
         </div>
 
         <div className="u298-actions">
-          {!isVoucher ? (
+          {promotion.isUserLimitReached ? (
+            <span style={{ color: '#DC2626', fontWeight: 800 }}>✕ Bạn đã hết lượt sử dụng</span>
+          ) : isExhausted ? (
+            <span style={{ color: '#6B7280', fontWeight: 800 }}>✕ Đã hết lượt sử dụng</span>
+          ) : !isVoucher ? (
             <span style={{ color: '#2563EB', fontWeight: 800 }}>⚡ Tự động áp dụng</span>
           ) : promotion.isSaved ? (
             <span style={{ color: '#059669', fontWeight: 800 }}>✓ Đã lưu vào ví</span>
